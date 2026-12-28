@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "VacationSplit AI",
+    "slug": "vacationsplit-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "venmo"
+        ],
+        "NSMicrophoneUsageDescription": "VacationSplit AI listens when you tap the microphone so you can split costs by voice.",
+        "NSSpeechRecognitionUsageDescription": "VacationSplit AI turns what you say into text so it can add trips, bills and splits for you."
+      },
+      "bundleIdentifier": "app.vacationsplit.ai"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#8FD3F7",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.vacationsplit.ai",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "VacationSplit AI",
+      "shortName": "VS AI",
+      "themeColor": "#F2F8FD",
+      "backgroundColor": "#F2F8FD"
+    },
+    "plugins": [
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow VacationSplit to read your contacts so you can invite friends on a trip."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow VacationSplit to use the camera to photograph receipts.",
+          "photosPermission": "Allow VacationSplit to read photos so you can add a receipt picture."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "VacationSplit AI listens when you tap the microphone so you can split costs by voice.",
+          "speechRecognitionPermission": "VacationSplit AI turns what you say into text so it can add trips, bills and splits for you."
+        }
+      ]
+    ],
+    "scheme": null
+  }
+}
