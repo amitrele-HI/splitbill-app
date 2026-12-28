@@ -56,6 +56,17 @@ const record = (requested: string, r: { model: string; usage: Usage }) => {
 
 const client = new Anthropic();
 
+// Account problems (no sign-in, no credits) fail every request the same way: stop and say so, instead
+// of printing a table of zeros.
+function stopOnAccountError(e: unknown): void {
+  const status = (e as { status?: number }).status;
+  const msg = String((e as Error).message ?? e);
+  if (status === 401 || status === 403 || /credit balance|billing|api key|authentication/i.test(msg)) {
+    console.error(`\nStopped: Claude turned the request away because of the account, not the model.\n${msg}\n`);
+    process.exit(1);
+  }
+}
+
 // ---------------------------------------------------------------- receipts
 type Answer = { file: string; kind: string; merchant: string; date: string; items: { description: string; priceCents: number; quantity: number }[]; taxCents: number; tipCents: number };
 const answers: Answer[] = JSON.parse(readFileSync(path.join(HERE, "receipts/answers.json"), "utf8"));
@@ -93,6 +104,7 @@ async function runReceipts(model: string) {
       const bad = gradeReceipt(a, got);
       rows.push({ name: a.file, ok: bad.length === 0, note: bad.join("; "), ms: Date.now() - t0 });
     } catch (e) {
+      stopOnAccountError(e);
       rows.push({ name: a.file, ok: false, note: `error: ${(e as Error).message}`, ms: Date.now() - t0 });
     }
   }
@@ -324,7 +336,10 @@ if (ONLY !== "receipts") {
   // The real Claude call, measured. (Passing it in also lets the server run without
   // ANTHROPIC_API_KEY when you're signed in with `ant auth login`.)
   assistantOpts.createMessage = async (params: any) => {
-    const r = await client.beta.messages.create(params);
+    const r = await client.beta.messages.create(params).catch((e) => {
+      stopOnAccountError(e);
+      throw e;
+    });
     record(params.model, r as any);
     return r;
   };
