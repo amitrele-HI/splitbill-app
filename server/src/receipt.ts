@@ -62,7 +62,7 @@ export async function parseReceiptImage(
   opts: { model?: string; onResponse?: (r: Anthropic.Beta.Messages.BetaMessage) => void } = {},
 ): Promise<ParsedReceipt> {
   client ??= new Anthropic();
-  // The model is a setting (RECEIPT_MODEL, see models.ts); Opus and Sonnet retry on another model if declined.
+  // The model is a setting (RECEIPT_MODEL, see models.ts); Sonnet and Opus retry on another model if declined; Haiku doesn't.
   const model = opts.model ?? receiptModel();
   const request = {
     model,

@@ -1,11 +1,13 @@
 /**
  * Which Claude model each AI feature uses, and what it costs. Set per feature:
- *   ASSISTANT_MODEL  the voice assistant (default claude-sonnet-5-6)
- *   RECEIPT_MODEL    reading receipt photos (default claude-sonnet-5-6)
+ *   ASSISTANT_MODEL  the voice assistant (default claude-haiku-5-5)
+ *   RECEIPT_MODEL    reading receipt photos (default claude-haiku-5-5)
+ * Haiku 5.5 is the default to keep costs down while testing; set either to claude-sonnet-5-6 if the
+ * comparison shows Haiku getting that job wrong.
  * `npm run eval:models` in server/ compares models on both jobs before you change these.
  */
 
-export const DEFAULT_MODEL = "claude-sonnet-5-6";
+export const DEFAULT_MODEL = "claude-haiku-5-5";
 export const assistantModel = () => process.env.ASSISTANT_MODEL || DEFAULT_MODEL;
 export const receiptModel = () => process.env.RECEIPT_MODEL || DEFAULT_MODEL;
 

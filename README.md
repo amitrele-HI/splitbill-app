@@ -226,9 +226,10 @@ The assistant can only do what the traditional app already lets you do, and only
 - **Your phone's contacts never leave the phone.** Names are matched to contacts on the device, and only the people
   you invite (name and the one number or email you chose) are sent when you say yes. A contact you pick never
   replaces a number you said out loud.
-- The model is Claude Sonnet 5.6 for both voice and receipts (`ASSISTANT_MODEL`, `RECEIPT_MODEL` to change; see
-  [Choosing the model](#choosing-the-model)). If Claude declines a request for safety reasons, the API's server-side
-  fallback retries it on another model automatically (not available on Haiku 5.5).
+- The model is Claude Haiku 5.5 for both voice and receipts, to keep costs down while testing (`ASSISTANT_MODEL`,
+  `RECEIPT_MODEL` to change; see [Choosing the model](#choosing-the-model)). If Claude declines a request, nothing is
+  changed and the app says it can't help with that one. (On Sonnet and Opus the API first retries a declined request
+  on another model; Haiku has no such retry.)
 - Without `ANTHROPIC_API_KEY` the mic button still shows, and the panel says the assistant isn't set up yet.
 
 ### How it's built
@@ -251,8 +252,11 @@ Both Claude features read their model from a setting, so switching is a config c
 
 | Setting | Used for | Default |
 |---|---|---|
-| `ASSISTANT_MODEL` | Voice assistant | `claude-sonnet-5-6` |
-| `RECEIPT_MODEL` | Reading receipt photos | `claude-sonnet-5-6` |
+| `ASSISTANT_MODEL` | Voice assistant | `claude-haiku-5-5` |
+| `RECEIPT_MODEL` | Reading receipt photos | `claude-haiku-5-5` |
+
+Haiku 5.5 is the default for now because it costs about a twentieth of Sonnet 5.6. If the comparison below shows it
+getting a job wrong, set that one to `claude-sonnet-5-6`.
 
 Prices per million tokens (in / out): Haiku 5.5 $0.10 / $0.50, Sonnet 5.6 $2 / $10, Opus 5.6 $4 / $20.
 Spending is tracked with the right price for whichever model answered.
@@ -343,7 +347,7 @@ cd server && WEB_DIR=../web-build npm start    # open http://localhost:4000
 |---|---|
 | `PII_ENCRYPTION_KEY`, `PII_INDEX_KEY` | **Required in production.** 32 random bytes each, base64 (`openssl rand -base64 32`). See [Privacy](#privacy). |
 | `ANTHROPIC_API_KEY` | Receipt scanning (Claude vision) and the voice assistant. |
-| `ASSISTANT_MODEL`, `RECEIPT_MODEL` | Models for the voice assistant and receipt reading (default `claude-sonnet-5-6`). |
+| `ASSISTANT_MODEL`, `RECEIPT_MODEL` | Models for the voice assistant and receipt reading (default `claude-haiku-5-5`). |
 | `PUBLIC_URL` | **Needed in production for pay links**: the server's public address, e.g. `https://pay.example.com`. Without it, settle-up texts go out without links. |
 | `PAY_LINK_DAYS`, `PAY_PAGE_PER_IP_10MIN` | Pay links expire after this many days (default 60); pay page requests per address (default 120). |
 | `ASSISTANT_TURNS_PER_MINUTE`, `ASSISTANT_TURNS_PER_DAY` | Voice assistant limits per person (defaults 10, 300). |
