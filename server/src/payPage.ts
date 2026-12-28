@@ -122,7 +122,8 @@ export function expiredPage(): string {
 }
 
 /** One person's page: what they owe (with pay buttons), what they're owed, and their share. */
-export function renderPayPage(view: View, viewerId: string, appUrl: string, notice?: string): string {
+/** `formAction`: where "Mark as paid" posts, the full path (`/p/<code>/paid`). */
+export function renderPayPage(view: View, viewerId: string, appUrl: string, formAction: string, notice?: string): string {
   const me = view.members.find((m) => m.id === viewerId);
   if (!me) return expiredPage();
   const person = (id: string) => view.members.find((m) => m.id === id);
@@ -147,7 +148,7 @@ export function renderPayPage(view: View, viewerId: string, appUrl: string, noti
       return `<div class="big owe">You owe ${esc(x.toName)} ${money(x.amountCents)}</div>
 ${first ? button(first, "primary") + `<div class="reason">${esc(first.reason)}</div>` : `<p class="muted">${esc(x.toName)} hasn't set up a way to get paid online. Pay them however you usually do.</p>`}
 ${rest.length ? `<details><summary>Other ways ${esc(x.toName)} takes (${rest.length})</summary>${rest.map((o) => button(o, "secondary")).join("")}</details>` : ""}
-<form method="post" action="paid"><input type="hidden" name="to" value="${esc(x.to)}">
+<form method="post" action="${esc(formAction)}"><input type="hidden" name="to" value="${esc(x.to)}">
 <select name="method" aria-label="How you paid">${[...opts.map((o) => o.method), ...(opts.some((o) => o.method === "cash") ? [] : (["cash"] as Method[]))]
         .map((m) => `<option value="${m}">I paid with ${esc(METHOD_NAME[m])}</option>`)
         .join("")}<option value="">I paid another way</option></select>

@@ -191,7 +191,7 @@ export default function PeopleCard({
         accessibilityRole="button"
       >
         <Text style={[s.buttonText, { color: colors.onAccent }]}>
-          {missing.length ? `Pick ${missing.map((p) => p.name).join(", ")} first` : pending.title ? "Yes, create trip and invite" : "Yes, invite"}
+          {missing.length ? `Pick ${missing.map((p) => p.name).join(", ")} first` : pending.starts === "bill" ? "Yes, start bill and invite" : pending.title ? "Yes, create trip and invite" : "Yes, invite"}
         </Text>
       </Pressable>
       <Pressable onPress={onCancel} disabled={busy} hitSlop={6} style={{ alignSelf: "center", marginTop: 10 }} accessibilityRole="button">

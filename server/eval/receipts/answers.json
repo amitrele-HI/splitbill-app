@@ -1,0 +1,67 @@
+[
+  {
+    "file": "rosies-itemized.png",
+    "kind": "itemized",
+    "merchant": "Rosie's Grill",
+    "date": "2026-12-12",
+    "items": [
+      { "description": "Margherita Pizza", "priceCents": 1800, "quantity": 1 },
+      { "description": "Caesar Salad", "priceCents": 1250, "quantity": 1 },
+      { "description": "Spaghetti Carbonara", "priceCents": 2200, "quantity": 1 },
+      { "description": "Garlic Bread", "priceCents": 700, "quantity": 1 },
+      { "description": "Pitcher IPA", "priceCents": 2400, "quantity": 1 },
+      { "description": "Iced Tea", "priceCents": 900, "quantity": 2 }
+    ],
+    "taxCents": 799,
+    "tipCents": 0
+  },
+  {
+    "file": "taqueria-itemized.png",
+    "kind": "itemized",
+    "merchant": "Taqueria La Luna",
+    "date": "2026-11-29",
+    "items": [
+      { "description": "Carnitas Burrito", "priceCents": 1395, "quantity": 1 },
+      { "description": "Al Pastor Tacos", "priceCents": 1350, "quantity": 3 },
+      { "description": "Chips & Guacamole", "priceCents": 895, "quantity": 1 },
+      { "description": "Horchata", "priceCents": 1050, "quantity": 3 },
+      { "description": "Quesadilla", "priceCents": 1195, "quantity": 1 }
+    ],
+    "taxCents": 509,
+    "tipCents": 1100
+  },
+  {
+    "file": "sushi-itemized.png",
+    "kind": "itemized",
+    "merchant": "Hana Sushi",
+    "date": "2026-12-20",
+    "items": [
+      { "description": "Spicy Tuna Roll", "priceCents": 1400, "quantity": 2 },
+      { "description": "Salmon Nigiri", "priceCents": 900, "quantity": 1 },
+      { "description": "Edamame", "priceCents": 600, "quantity": 1 },
+      { "description": "Miso Soup", "priceCents": 800, "quantity": 2 },
+      { "description": "Dragon Roll", "priceCents": 1800, "quantity": 1 },
+      { "description": "Sake Carafe", "priceCents": 2200, "quantity": 1 }
+    ],
+    "taxCents": 758,
+    "tipCents": 0
+  },
+  {
+    "file": "rosies-card-slip.png",
+    "kind": "card_slip",
+    "merchant": "Rosie's Grill",
+    "date": "2026-12-12",
+    "items": [],
+    "taxCents": 0,
+    "tipCents": 1600
+  },
+  {
+    "file": "taqueria-card-slip.png",
+    "kind": "card_slip",
+    "merchant": "Taqueria La Luna",
+    "date": "2026-11-29",
+    "items": [],
+    "taxCents": 0,
+    "tipCents": 1100
+  }
+]

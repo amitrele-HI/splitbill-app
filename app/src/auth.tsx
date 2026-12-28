@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import * as SecureStoreNative from "expo-secure-store";
 import { api, setAuthToken, type User } from "./api";
 
-const KEY = "vacationsplit.token";
+const KEY = "splitbill.token";
 
 // SecureStore is native-only; fall back to localStorage for the web build.
 const SecureStore =

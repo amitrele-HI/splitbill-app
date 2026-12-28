@@ -117,6 +117,9 @@ test("the pay page shows only that person's share, with pay buttons and nothing 
 
 test("the holder can mark their own payment as made, and nothing else", async () => {
   const path = new URL(joeLink).pathname;
+  // The page's form posts to this link's own address (a bare "paid" would go to /p/paid).
+  const action = (await (await fetch(joeLink)).text()).match(/<form method="post" action="([^"]+)"/)![1];
+  assert.equal(action, `${path}/paid`);
   // Trying to mark someone else's payment does nothing.
   let r = await fetch(`${base}${path}/paid`, { method: "POST", body: new URLSearchParams({ to: sarahId, method: "venmo" }), redirect: "manual" });
   assert.equal(r.status, 303);

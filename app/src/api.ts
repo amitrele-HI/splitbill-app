@@ -1,7 +1,7 @@
 import type { Method, PayPrefs } from "./quickPay";
 import { Platform } from "react-native";
 
-// Typed client for the VacationSplit API. Set EXPO_PUBLIC_API_URL to your server,
+// Typed client for the SplitBill API. Set EXPO_PUBLIC_API_URL to your server,
 // e.g. http://192.168.1.20:4000 when testing on a phone on your Wi-Fi.
 // On web with no URL set, call the server that served the page.
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === "web" ? "" : "http://localhost:4000");
@@ -74,6 +74,8 @@ export interface Bill {
   tripId: string;
   tripTitle: string;
   tripStatus: "open" | "settled";
+  /** "bill" for a bill on its own (no trip around it). */
+  tripKind: "trip" | "month" | "bill";
   title: string;
   currency: Currency;
   addedBy: string;
@@ -143,7 +145,7 @@ export interface Trip {
   settledAt: string | null;
   step: TripStep;
   /** "month": one month of a shared home. */
-  kind: "trip" | "month";
+  kind: "trip" | "month" | "bill";
   household: { id: string; title: string } | null;
   period: string | null;
   periodLabel: string | null;
@@ -180,6 +182,9 @@ export interface Payment {
 
 export interface TripSummary {
   id: string;
+  /** "bill": a bill on its own (dinner out), opened straight on the bill screen. */
+  kind: "trip" | "bill";
+  billId: string | null;
   title: string;
   status: "open" | "settled";
   createdAt: string;
@@ -269,8 +274,10 @@ export interface AssistantPending {
   id: string;
   summary: string;
   kind?: "people" | "plain";
-  /** The trip's name, when starting one. */
+  /** The trip's or bill's name, when starting one. */
   title?: string;
+  /** What the confirm button starts. */
+  starts?: "trip" | "bill";
   people?: PendingPerson[];
 }
 /** A contact picked on the card for person number `index`. */
@@ -333,6 +340,8 @@ export const api = {
 
   listTrips: () => request<TripSummary[]>("GET", "/trips"),
   createTrip: (title: string, invite: Contact[]) => request<Trip>("POST", "/trips", { title, invite }),
+  /** A bill on its own: dinner with friends, no trip around it. */
+  createSingleBill: (title: string, invite: Contact[]) => request<Bill>("POST", "/bills", { title, invite }),
   getTrip: (id: string) => request<Trip>("GET", `/trips/${id}`),
   invite: (tripId: string, contacts: Contact[]) => request<Trip>("POST", `/trips/${tripId}/members`, { contacts }),
   settleTrip: (id: string) => request<Trip>("POST", `/trips/${id}/settle`),

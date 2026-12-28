@@ -14,11 +14,13 @@ export const navigationRef = createNavigationContainerRef<RootStack>();
 
 /** Tap one to try it. These are the instructions shown when the panel opens. */
 const EXAMPLES = [
-  "Create a new trip called Lake Tahoe and include Joe, Sarah and Pete",
+  "New bill for dinner at Rosie's with Joe, Sarah and Pete",
+  "Take a picture of the receipt",
   "On this receipt Joe had the pasta, Sarah the salad and Pete had the burger. We all shared the pitcher of beer",
   "Joe paid, with an 18 percent tip",
   "Add the cabin, $1,500, paid by me",
   "Invite Maria, her number is 415 555 0123",
+  "Create a new trip called Lake Tahoe and include Joe, Sarah and Pete",
   "Who still has items to claim on this bill?",
 ];
 
@@ -38,9 +40,12 @@ const RefreshContext = createContext(0);
 const ControlsContext = createContext<{ openAssistant: (listen?: boolean) => void }>({ openAssistant: () => {} });
 export const useAssistant = () => useContext(ControlsContext);
 
-/** Start a bill from a receipt photo on this trip: the bill screen opens the camera. */
-export async function scanNewReceipt(tripId: string) {
-  const b = await api.createBill(tripId, "Receipt");
+/**
+ * Start a bill from a receipt photo, on this trip or (from home) on its own: the bill screen opens
+ * the camera, and the bill is named after the place and date on the receipt.
+ */
+export async function scanNewReceipt(tripId?: string) {
+  const b = tripId ? await api.createBill(tripId, "Receipt") : await api.createSingleBill("Receipt", []);
   if (navigationRef.isReady()) navigationRef.navigate("Bill", { id: b.id, title: b.title, scan: "camera" });
 }
 export function useAssistantRefresh(load: () => void) {

@@ -1008,7 +1008,8 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
     const link = payPage(req, res);
     if (!link) return;
     const notice = req.query.done === "1" ? "Marked as paid. Thanks!" : undefined;
-    res.set(PAGE_HEADERS).send(renderPayPage(tripView(link.tripId, link.userId) as any, link.userId, APP_URL(), notice));
+    const action = `/p/${encodeURIComponent(String(req.params.token))}/paid`;
+    res.set(PAGE_HEADERS).send(renderPayPage(tripView(link.tripId, link.userId) as any, link.userId, APP_URL(), action, notice));
   });
   // The one change the page can make: mark a payment from the link's holder as made.
   app.post("/p/:token/paid", express.urlencoded({ extended: false, limit: "2kb" }), async (req, res) => {

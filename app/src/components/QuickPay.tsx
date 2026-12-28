@@ -56,7 +56,7 @@ export default function QuickPay({
 
   if (options.length === 0) {
     const reason = noOptionReason(payer, payee, Platform.OS);
-    const body = `Hi ${payee.name}, how do you want me to pay you ${money(amountCents)} for ${note}? You can set it in VacationSplit under Profile.`;
+    const body = `Hi ${payee.name}, how do you want me to pay you ${money(amountCents)} for ${note}? You can set it in SplitBill under Settings.`;
     const askUrl = payee.phone ? `sms:${payee.phone}${Platform.OS === "ios" ? "&" : "?"}body=${encodeURIComponent(body)}` : `mailto:${payee.email}?body=${encodeURIComponent(body)}`;
     return (
       <View style={{ marginTop: 6 }}>

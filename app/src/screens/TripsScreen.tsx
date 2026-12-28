@@ -1,14 +1,14 @@
-// Home (AI version): a big mic to talk to the app, your recent trips, and one settings button.
-// Everything else (planning a trip on screen, shared homes) is still a tap away.
+// Home: a big mic to talk to the app, a dinner bill or a trip a tap away, your recent ones, and one
+// settings button. Shared homes sit at the bottom.
 import React, { useCallback, useLayoutEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { MicGlyph, useAssistant, useAssistantRefresh } from "../assistant/Assistant";
+import { MicGlyph, scanNewReceipt, useAssistant, useAssistantRefresh } from "../assistant/Assistant";
 import { api, type HouseholdSummary, type TripSummary } from "../api";
 import { useAuth } from "../auth";
 import type { RootStack } from "../navigation";
-import { Card, Chip, colors, money, s, SectionTitle, signedMoney } from "../ui";
+import { Button, Card, Chip, colors, money, s, SectionTitle, signedMoney } from "../ui";
 
 const RECENT = 3;
 
@@ -20,6 +20,20 @@ export default function TripsScreen({ navigation }: NativeStackScreenProps<RootS
   const [refreshing, setRefreshing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cameraBusy, setCameraBusy] = useState(false);
+
+  // A receipt photo from home starts a bill on its own, named after the place and date on the receipt.
+  const takePicture = async () => {
+    if (cameraBusy) return;
+    setCameraBusy(true);
+    try {
+      await scanNewReceipt();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCameraBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -46,7 +60,7 @@ export default function TripsScreen({ navigation }: NativeStackScreenProps<RootS
   // Profile, how you pay, and signing out all live behind one settings button.
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: "VacationSplit",
+      title: "SplitBill",
       headerRight: () => (
         <Pressable
           onPress={() => navigation.navigate("Profile")}
@@ -73,7 +87,7 @@ export default function TripsScreen({ navigation }: NativeStackScreenProps<RootS
             <Pressable
               onPress={() => openAssistant(true)}
               accessibilityRole="button"
-              accessibilityLabel="Talk to VacationSplit"
+              accessibilityLabel="Talk to SplitBill"
               style={({ pressed }) => ({ width: 148, height: 148, borderRadius: 74, backgroundColor: colors.text, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}
             >
               <MicGlyph color="#fff" size={54} />
@@ -81,10 +95,12 @@ export default function TripsScreen({ navigation }: NativeStackScreenProps<RootS
           </View>
         </View>
         <Text style={[s.body, { fontSize: 20, fontWeight: "800", marginTop: 16 }]}>Tap and talk</Text>
-        <Text style={[s.muted, { textAlign: "center", marginTop: 4, lineHeight: 21 }]}>“New trip to Tahoe with Joe, Sarah and Pete”</Text>
-        <Pressable onPress={() => navigation.navigate("NewTrip")} hitSlop={8} style={{ marginTop: 10 }} accessibilityRole="button">
-          <Text style={{ color: colors.primary, fontWeight: "700" }}>Or plan a trip on screen</Text>
-        </Pressable>
+        <Text style={[s.muted, { textAlign: "center", marginTop: 4, lineHeight: 21 }]}>“New bill for dinner at Rosie's with Joe and Sarah”</Text>
+      </View>
+      <Button title="Take a picture of a receipt" onPress={takePicture} loading={cameraBusy} />
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 8, marginBottom: 8 }}>
+        <Button title="Split a bill" variant="secondary" onPress={() => navigation.navigate("NewTrip", { kind: "bill" })} style={{ flex: 1 }} />
+        <Button title="Start a trip" variant="secondary" onPress={() => navigation.navigate("NewTrip")} style={{ flex: 1 }} />
       </View>
 
       {error ? <Text style={s.error}>{error}</Text> : null}
@@ -108,16 +124,26 @@ export default function TripsScreen({ navigation }: NativeStackScreenProps<RootS
               ) : null
             }
           >
-            Recent trips
+            Recent
           </SectionTitle>
           {trips.map((item) => (
-            <Pressable key={item.id} onPress={() => navigation.navigate("Trip", { id: item.id, title: item.title })} accessibilityRole="button">
+            <Pressable
+              key={item.id}
+              onPress={() =>
+                item.kind === "bill" && item.billId
+                  ? navigation.navigate("Bill", { id: item.billId, title: item.title })
+                  : navigation.navigate("Trip", { id: item.id, title: item.title })
+              }
+              accessibilityRole="button"
+            >
               <Card style={{ paddingVertical: 14 }}>
                 <View style={s.row}>
                   <View style={{ flex: 1 }}>
                     <Text style={[s.body, { fontWeight: "700" }]}>{item.title}</Text>
                     <Text style={[s.muted, { fontSize: 13, marginTop: 2 }]}>
-                      {item.memberCount} people · {item.billCount} bill{item.billCount === 1 ? "" : "s"}
+                      {item.kind === "bill"
+                        ? `Bill · ${item.memberCount} people`
+                        : `Trip · ${item.memberCount} people · ${item.billCount} bill${item.billCount === 1 ? "" : "s"}`}
                     </Text>
                   </View>
                   {item.status === "settled" ? (
@@ -135,7 +161,7 @@ export default function TripsScreen({ navigation }: NativeStackScreenProps<RootS
           ))}
         </>
       ) : !refreshing ? (
-        <Text style={[s.muted, { textAlign: "center" }]}>No trips yet. Tap the mic and say where you're going and who's coming.</Text>
+        <Text style={[s.muted, { textAlign: "center" }]}>Nothing yet. Take a picture of a receipt, or tap the mic and say who you're splitting with.</Text>
       ) : null}
 
       {/* Shared homes, kept small */}

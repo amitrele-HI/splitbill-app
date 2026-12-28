@@ -380,7 +380,7 @@ function BillRow({ b, meId, onPress }: { b: BillSummary; meId?: string; onPress:
   );
 }
 
-function Transfers({
+export function Transfers({
   t,
   meId,
   preview,
@@ -436,7 +436,7 @@ function Transfers({
   );
 }
 
-function YourPayments({
+export function YourPayments({
   t,
   meId,
   onMark,

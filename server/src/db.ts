@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { blindIndex, decrypt, encrypt } from "./pii.ts";
 
-export const db = new DatabaseSync(process.env.DB_PATH ?? "vacationsplit.db");
+export const db = new DatabaseSync(process.env.DB_PATH ?? "splitbill.db");
 
 db.exec(`
 PRAGMA foreign_keys = ON;

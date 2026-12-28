@@ -41,7 +41,7 @@ function loadKeys(): Keys {
   if (process.env.NODE_ENV === "production") {
     throw new Error("PII_ENCRYPTION_KEY and PII_INDEX_KEY must be set in production. Refusing to start.");
   }
-  const dbPath = process.env.DB_PATH ?? "vacationsplit.db";
+  const dbPath = process.env.DB_PATH ?? "splitbill.db";
   // Tests with an in-memory database get throwaway keys.
   if (dbPath === ":memory:") return { enc: randomBytes(32), index: randomBytes(32) };
   const file = `${dbPath}.dev-keys.json`;

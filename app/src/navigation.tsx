@@ -26,7 +26,8 @@ import { colors } from "./ui";
 export type RootStack = {
   SignIn: undefined;
   Trips: undefined;
-  NewTrip: undefined;
+  /** Start a trip, or (`kind: "bill"`) a bill on its own. */
+  NewTrip: { kind?: "bill" } | undefined;
   Trip: { id: string; title?: string };
   /** Invite to a trip, or to a shared home (`householdId`). */
   Invite: { tripId?: string; householdId?: string };
@@ -61,7 +62,7 @@ export default function Navigation() {
   return (
     <NavigationContainer
       ref={navigationRef}
-      documentTitle={{ formatter: (options) => (typeof options?.title === "string" && options.title ? `${options.title} · VacationSplit AI` : "VacationSplit AI") }}
+      documentTitle={{ formatter: (options) => (typeof options?.title === "string" && options.title ? `${options.title} · SplitBill` : "SplitBill") }}
     >
       <Stack.Navigator
         screenOptions={{
@@ -74,8 +75,8 @@ export default function Navigation() {
       >
         {user ? (
           <>
-            <Stack.Screen name="Trips" component={TripsScreen} options={{ title: "VacationSplit" }} />
-            <Stack.Screen name="NewTrip" component={NewTripScreen} options={{ title: "New trip" }} />
+            <Stack.Screen name="Trips" component={TripsScreen} options={{ title: "SplitBill" }} />
+            <Stack.Screen name="NewTrip" component={NewTripScreen} options={({ route }) => ({ title: route.params?.kind === "bill" ? "New bill" : "New trip" })} />
             <Stack.Screen name="NewHousehold" component={NewHouseholdScreen} options={{ title: "New shared home" }} />
             <Stack.Screen name="Household" component={HouseholdScreen} options={({ route }) => ({ title: route.params.title ?? "Home" })} />
             <Stack.Screen name="Recurring" component={RecurringScreen} options={{ title: "Monthly bill", ...modal }} />

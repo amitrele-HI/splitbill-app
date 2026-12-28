@@ -61,7 +61,7 @@ export default function SignInScreen() {
   return (
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={[s.content, { paddingTop: 80 }]} keyboardShouldPersistTaps="handled">
-        <Text style={s.h1}>VacationSplit <Text style={{ color: colors.primary }}>AI</Text></Text>
+        <Text style={s.h1}>SplitBill</Text>
         <Text style={[s.muted, { marginBottom: 28, marginTop: 4 }]}>Split trip costs with friends and monthly bills with roommates. Tap the mic and just say what happened.</Text>
         {error ? <Text style={s.error}>{error}</Text> : null}
 

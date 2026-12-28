@@ -5,7 +5,8 @@ import { useAssistant, useAssistantRefresh } from "../assistant/Assistant";
 import { AssumedDefaults, PaidBy, ReceiptSummary, ScanPrompt } from "../components/VoiceBill";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as ImagePicker from "expo-image-picker";
-import { api, type Bill, type Item, type Receipt } from "../api";
+import { api, type Bill, type Item, type Receipt, type Trip } from "../api";
+import { Transfers, YourPayments } from "./TripScreen";
 import { useAuth } from "../auth";
 import type { RootStack } from "../navigation";
 import { Button, Card, Chip, colors, confirm, money, parseMoney, s, SectionTitle } from "../ui";
@@ -21,6 +22,9 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
   const { id, scan } = route.params;
   const { user } = useAuth();
   const [t, setT] = useState<Bill | null>(null);
+  // A bill on its own settles by itself: this is its settle-up (who pays whom), loaded once it's done.
+  const [settle, setSettle] = useState<Trip | null>(null);
+  const [settling, setSettling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -38,6 +42,7 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
     try {
       const next = await api.getBill(id);
       setT(next);
+      setSettle(next.tripKind === "bill" && (next.split || next.tripStatus === "settled") ? await api.getTrip(next.tripId) : null);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -94,7 +99,7 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
   }, [scan]);
 
   const removeBill = async () => {
-    if (!(await confirm("Delete this bill?", "Its items and who paid will be removed from the trip.", "Delete"))) return;
+    if (!(await confirm("Delete this bill?", single ? "Its items and who paid will be removed." : "Its items and who paid will be removed from the trip.", "Delete"))) return;
     try {
       await api.deleteBill(id);
       navigation.goBack();
@@ -112,6 +117,33 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
   }
 
   const open = t.tripStatus === "open";
+  const single = t.tripKind === "bill";
+  const settleNow = async () => {
+    if (!settle) return;
+    const n = settle.transfers?.length ?? 0;
+    const ok = await confirm(
+      "Settle up this bill?",
+      `${n} payment${n === 1 ? "" : "s"}. Everyone gets a text or email with a link to pay their share, and the bill is locked.`,
+      "Settle up",
+    );
+    if (!ok) return;
+    setSettling(true);
+    try {
+      setSettle(await api.settleTrip(t.tripId));
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSettling(false);
+    }
+  };
+  const settleAct = async (fn: () => Promise<Trip>) => {
+    try {
+      setSettle(await fn());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   const stepIndex = t.step === "complete" ? STEPS.length : STEPS.findIndex((x) => x.key === t.step);
 
   return (
@@ -300,8 +332,9 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
           <Card style={{ backgroundColor: colors.assignedBg, borderColor: colors.assignedBg }}>
             <Text style={[s.body, { fontWeight: "700", color: colors.assignedText }]}>✓ This bill is done</Text>
             <Text style={[s.muted, { marginTop: 2 }]}>
-              It counts toward "{t.tripTitle}". Nobody pays anyone yet: everything is settled in one go when the trip
-              is over.
+              {single
+                ? "Tap Done fixing, then settle up to send everyone a link to pay."
+                : `It counts toward "${t.tripTitle}". Nobody pays anyone yet: everything is settled in one go when the trip is over.`}
             </Text>
           </Card>
         </>
@@ -310,6 +343,23 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
       ) : (
         <>
       {error ? <Text style={s.error}>{error}</Text> : null}
+      {single && settle && settle.status === "settled" ? (
+        <>
+          <YourPayments
+            t={settle}
+            meId={user?.id}
+            hero
+            onMark={(x, method) => settleAct(() => api.markPaid(settle.id, x.from, x.to, method))}
+            onUndo={(x) => x.paid && settleAct(() => api.deletePayment(x.paid!.paymentId))}
+          />
+          {settle.allPaid && settle.transfers!.length > 0 ? (
+            <Card style={{ backgroundColor: colors.assignedBg, borderColor: colors.assigned }}>
+              <Text style={[s.body, { fontWeight: "800", color: colors.assignedText }]}>Everyone's paid up. 🎉</Text>
+            </Card>
+          ) : null}
+          <Transfers t={settle} meId={user?.id} others />
+        </>
+      ) : null}
       {t.items.length === 0 ? (
         open ? (
           <ScanPrompt
@@ -340,7 +390,25 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
           ) : t.payers.length ? (
             <PaidBy bill={t} meId={user?.id} />
           ) : null}
-          {t.split ? (
+          {t.split && single && open && settle ? (
+            <Card style={{ borderColor: colors.primary, borderWidth: 2 }}>
+              <Text style={[s.body, { fontWeight: "800" }]}>
+                Ready to settle · your share {money(t.split.shares.find((x) => x.userId === user?.id)?.totalCents ?? 0)}
+              </Text>
+              {(settle.transfers ?? []).map((x, i) => (
+                <View key={i} style={[s.row, { paddingVertical: 3 }]}>
+                  <Text style={[s.body, { flex: 1 }]}>
+                    {x.from === user?.id ? "You" : x.fromName} → {x.to === user?.id ? "you" : x.toName}
+                  </Text>
+                  <Text style={[s.body, { fontWeight: "700" }]}>{money(x.amountCents)}</Text>
+                </View>
+              ))}
+              <Text style={[s.muted, { marginTop: 4, marginBottom: 10 }]}>
+                Everyone gets a link to pay their share. They don't need the app.
+              </Text>
+              <Button title="Settle up & send links" onPress={settleNow} loading={settling} />
+            </Card>
+          ) : t.split && !single ? (
             <Card style={{ backgroundColor: colors.assignedBg, borderColor: colors.assignedBg }}>
               <Text style={[s.body, { fontWeight: "700", color: colors.assignedText }]}>✓ This bill is done</Text>
               <Text style={[s.muted, { marginTop: 2 }]}>

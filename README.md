@@ -1,18 +1,54 @@
-# VacationSplit AI
+# SplitBill
 
-**The AI version of VacationSplit.** Everything in the
-[traditional version](https://github.com/amitrele-HI/vacationsplit) is here, unchanged, plus a **voice assistant**:
-tap the microphone and say what happened, and the app does it. The screens still work exactly as before.
+Split a restaurant bill or a whole trip with friends, by voice or by tapping. **One app** for both:
 
-Share trip costs with friends and **settle up once, when the trip is over**. A fork of SplitBill:
-same receipt scanning and item claiming, wrapped in a trip that holds many bills.
+- **A bill on its own** (dinner out): take a picture of the itemized receipt, say who had what, settle up.
+  Everyone gets a text or email with **a link to a web page** showing their share and one-tap pay buttons
+  (Venmo, PayPal, Cash App), so friends can pay **without installing the app**.
+- **A trip** (a weekend in Tahoe): many bills and expenses, and **one settle-up when the trip is over**.
+- **A shared home**: monthly bills with roommates.
 
-A **React Native (Expo)** mobile app plus a **Node/TypeScript API**.
+It merges [SplitBill AI](https://github.com/amitrele-HI/splitbill-ai) and [VacationSplit AI](https://github.com/amitrele-HI/vacationsplit-ai) (both kept as they were) into one codebase: a **React Native (Expo)**
+mobile app plus a **Node/TypeScript API**, with a **voice assistant** built in.
 
 ```
-server/   API: accounts, trips, bills, invites, receipt scanning, split math (SQLite)
+server/   API: accounts, bills, trips, invites, receipt reading, split math, voice assistant, pay page (SQLite)
+server/eval/  Model comparison: test receipts and voice requests, scored on each model
 app/      Expo app for iOS / Android (also runs on web for testing)
 ```
+
+## A bill on its own
+
+1. On the home screen, tap **Take a picture of a receipt** (or **Split a bill**, or say "New bill for dinner at
+   Rosie's with Joe and Sarah"). The bill is named after the restaurant and date on the receipt
+   ("Rosie's Grill · Dec 28"). A card slip is turned away: the app asks for the itemized receipt.
+2. Say who had what ("Joe had the pasta, Sarah the salad, we all shared the wine"), or fix it by hand.
+3. The tip is estimated at 18%; one tap to change it (15/18/20/22%/none). Then who paid.
+4. **Settle up & send links.** Each person gets a text or email with what they owe and their own link.
+
+Under the hood a bill on its own is a trip of kind `bill` holding exactly one bill, so it uses the same split,
+fewest-payments, invite, mark-as-paid and Quick pay code as trips. It can't take a second bill ("Start a trip to
+keep several bills together"), and renaming the bill renames it everywhere.
+
+### The pay page
+
+When a bill or trip is settled, each person who owes or is owed money gets **their own link** in the settle-up
+text (`https://<your server>/p/<code>`). The page shows:
+
+- "You owe Amy $30.00" with a big pay button for the payee's preferred way to be paid (amount and note filled in),
+  and the other ways they accept;
+- **I paid**: marks their own payment as made (the payee is told). It can't mark anyone else's payment;
+- what they're owed, their share, and a link to get the app.
+
+Privacy and safety:
+
+- The link's code is 32 random bytes; only a hash of it is stored. It works only for that person and that
+  settle-up: **reopening the bill or trip kills it**, and it expires after 60 days (`PAY_LINK_DAYS`).
+- The page shows **only that person's own payments**. Never a phone number or email: Venmo and PayPal buttons
+  use the payee's username, and ways that would need a phone number are left off.
+- It isn't indexed (`X-Robots-Tag: noindex`), isn't cached, sends no referrer, can't be framed, runs no scripts,
+  and requests are rate limited per address.
+- `server/test/singleBill.test.ts` checks all of this.
 
 ## How it works
 
@@ -104,7 +140,8 @@ and uses greedy matching beyond that.
 
 ## Voice assistant (AI version)
 
-The home screen is one **big mic**, your three most recent trips and a settings button (your profile, how you pay,
+The home screen is one **big mic**, a **Take a picture of a receipt** button, **Split a bill** and **Start a trip**,
+your three most recent bills and trips, and a settings button (your profile, how you pay,
 and sign out). Tap the mic and speak. On every other screen a small mic button sits in the corner, and on a trip a
 **camera button** next to it starts a new bill from a receipt photo. The phone turns your speech into
 text, Claude works out what to do, and the reply is **read aloud** through the speaker and shown on screen. You can
@@ -112,6 +149,8 @@ also type, and switch the voice off with **Sound off**.
 
 The panel opens with instructions and examples (tap one to try it):
 
+- "New bill for dinner at Rosie's with Joe, Sarah and Pete" (a bill on its own; same contact card as below)
+- "Take a picture of the receipt" (from home: starts a bill on its own and opens the camera)
 - "Create a new trip called Lake Tahoe and include Joe, Sarah and Pete"
   (shows one card with the trip and each person matched to **your phone's contacts**; if two people share a name you
   pick one, and if someone isn't there you type a number or email; nothing is sent until you tap or say yes)
@@ -187,9 +226,9 @@ The assistant can only do what the traditional app already lets you do, and only
 - **Your phone's contacts never leave the phone.** Names are matched to contacts on the device, and only the people
   you invite (name and the one number or email you chose) are sent when you say yes. A contact you pick never
   replaces a number you said out loud.
-- The model is Claude Opus 5.6 (`ASSISTANT_MODEL` to change). It requires 30-day data retention on the Anthropic
-  account (not zero data retention). If Claude declines a request for safety reasons, the API's server-side fallback
-  retries it on another model automatically.
+- The model is Claude Sonnet 5.6 for both voice and receipts (`ASSISTANT_MODEL`, `RECEIPT_MODEL` to change; see
+  [Choosing the model](#choosing-the-model)). If Claude declines a request for safety reasons, the API's server-side
+  fallback retries it on another model automatically (not available on Haiku 5.5).
 - Without `ANTHROPIC_API_KEY` the mic button still shows, and the panel says the assistant isn't set up yet.
 
 ### How it's built
@@ -205,6 +244,33 @@ The assistant can only do what the traditional app already lets you do, and only
   "Joe paid" waits for a yes but "I paid" doesn't, undo works once and only for its owner and never over someone
   else's change, the trip's voice log is stored encrypted, a cut-off or malformed reply changes nothing and never
   says "Done", long item names are shortened, the off switch and the daily cap turn requests away, and the loop stops.
+
+## Choosing the model
+
+Both Claude features read their model from a setting, so switching is a config change, not a code change:
+
+| Setting | Used for | Default |
+|---|---|---|
+| `ASSISTANT_MODEL` | Voice assistant | `claude-sonnet-5-6` |
+| `RECEIPT_MODEL` | Reading receipt photos | `claude-sonnet-5-6` |
+
+Prices per million tokens (in / out): Haiku 5.5 $0.10 / $0.50, Sonnet 5.6 $2 / $10, Opus 5.6 $4 / $20.
+Spending is tracked with the right price for whichever model answered.
+
+**Compare them on your own computer before switching.** `server/eval` has five test receipts with known answers
+(three itemized, two card slips) and eight scripted voice requests (start a trip, start a dinner bill, who had what,
+"Joe paid with an 18% tip", add an expense, which items are unclaimed, settling waits for a yes, refusing to
+change payment info). It runs each on each model and reports how many it got right, the cost and the time:
+
+```bash
+ant auth login        # or set ANTHROPIC_API_KEY; ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+cd server && npm run eval:models
+npm run eval:models -- --models claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6 --runs 3
+```
+
+It asks before spending anything (about $1 for the default Haiku 5.5 vs Sonnet 5.6, two runs) and saves a report in
+`server/eval/results-*.md`. It uses a throwaway database and sends no texts or emails. To add a receipt, drop a
+photo in `server/eval/receipts/` and add its answer to `answers.json`.
 
 ## Privacy
 
@@ -277,7 +343,9 @@ cd server && WEB_DIR=../web-build npm start    # open http://localhost:4000
 |---|---|
 | `PII_ENCRYPTION_KEY`, `PII_INDEX_KEY` | **Required in production.** 32 random bytes each, base64 (`openssl rand -base64 32`). See [Privacy](#privacy). |
 | `ANTHROPIC_API_KEY` | Receipt scanning (Claude vision) and the voice assistant. |
-| `ASSISTANT_MODEL` | Model for the voice assistant (default `claude-opus-5-6`). |
+| `ASSISTANT_MODEL`, `RECEIPT_MODEL` | Models for the voice assistant and receipt reading (default `claude-sonnet-5-6`). |
+| `PUBLIC_URL` | **Needed in production for pay links**: the server's public address, e.g. `https://pay.example.com`. Without it, settle-up texts go out without links. |
+| `PAY_LINK_DAYS`, `PAY_PAGE_PER_IP_10MIN` | Pay links expire after this many days (default 60); pay page requests per address (default 120). |
 | `ASSISTANT_TURNS_PER_MINUTE`, `ASSISTANT_TURNS_PER_DAY` | Voice assistant limits per person (defaults 10, 300). |
 | `ASSISTANT_DAILY_BUDGET_USD` | Voice assistant spending cap per day, across everyone (default 10, estimated). |
 | `ASSISTANT_ENABLED` | Set to `false` to turn the voice assistant off. |

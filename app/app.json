@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "VacationSplit AI",
-    "slug": "vacationsplit-ai",
+    "name": "SplitBill",
+    "slug": "splitbill",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,10 +12,10 @@
         "LSApplicationQueriesSchemes": [
           "venmo"
         ],
-        "NSMicrophoneUsageDescription": "VacationSplit AI listens when you tap the microphone so you can split costs by voice.",
-        "NSSpeechRecognitionUsageDescription": "VacationSplit AI turns what you say into text so it can add trips, bills and splits for you."
+        "NSMicrophoneUsageDescription": "SplitBill listens when you tap the microphone so you can split costs by voice.",
+        "NSSpeechRecognitionUsageDescription": "SplitBill turns what you say into text so it can add trips, bills and splits for you."
       },
-      "bundleIdentifier": "app.vacationsplit.ai"
+      "bundleIdentifier": "app.splitbill.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -25,14 +25,14 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.vacationsplit.ai",
+      "package": "app.splitbill.app",
       "permissions": [
         "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "name": "VacationSplit AI",
+      "name": "SplitBill",
       "shortName": "VS AI",
       "themeColor": "#F2F8FD",
       "backgroundColor": "#F2F8FD"
@@ -41,21 +41,21 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Allow VacationSplit to read your contacts so you can invite friends on a trip."
+          "contactsPermission": "Allow SplitBill to read your contacts so you can invite friends to a bill or trip."
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow VacationSplit to use the camera to photograph receipts.",
-          "photosPermission": "Allow VacationSplit to read photos so you can add a receipt picture."
+          "cameraPermission": "Allow SplitBill to use the camera to photograph receipts.",
+          "photosPermission": "Allow SplitBill to read photos so you can add a receipt picture."
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "VacationSplit AI listens when you tap the microphone so you can split costs by voice.",
-          "speechRecognitionPermission": "VacationSplit AI turns what you say into text so it can add trips, bills and splits for you."
+          "microphonePermission": "SplitBill listens when you tap the microphone so you can split costs by voice.",
+          "speechRecognitionPermission": "SplitBill turns what you say into text so it can add trips, bills and splits for you."
         }
       ]
     ],

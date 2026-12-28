@@ -36,7 +36,7 @@ export default function NewHouseholdScreen({ navigation }: NativeStackScreenProp
       </Text>
       <SectionTitle>Who lives there?</SectionTitle>
       <Text style={[s.muted, { marginBottom: 12 }]}>
-        They'll get a text or email with a link to download VacationSplit. You can add roommates later too.
+        They'll get a text or email with a link to download SplitBill. You can add roommates later too.
       </Text>
       <ContactListEditor contacts={contacts} onChange={setContacts} />
       <Button title="Set up home" onPress={create} loading={busy} disabled={!title.trim()} style={{ marginTop: 24 }} />
