@@ -142,7 +142,20 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 `);
 
+// Pay page links (see payPage.ts): one per person per settle-up, stored as a hash of the code.
+db.exec(`
+CREATE TABLE IF NOT EXISTS pay_links (
+  token_hash TEXT PRIMARY KEY,
+  trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  settle_round INTEGER NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`);
+
 // A shared home (roommates). Each calendar month is its own trip (kind 'month') that settles at month end.
+// A standalone bill (dinner with friends, no trip around it) is a trip of kind 'bill' holding that one bill.
 db.exec(`
 CREATE TABLE IF NOT EXISTS households (
   id TEXT PRIMARY KEY,

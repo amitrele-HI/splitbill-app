@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { modelExtras, receiptModel } from "./models.ts";
 
 /** Shape Claude must return. Money is in dollars here; converted to cents below. */
 const ReceiptSchema = z.object({
@@ -57,14 +58,16 @@ let client: Anthropic | null = null;
 export async function parseReceiptImage(
   base64: string,
   mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif",
+  /** For the model comparison: try another model, and see each response's usage. */
+  opts: { model?: string; onResponse?: (r: Anthropic.Beta.Messages.BetaMessage) => void } = {},
 ): Promise<ParsedReceipt> {
   client ??= new Anthropic();
-  const response = await client.beta.messages.create({
-    model: "claude-opus-5-5",
+  // The model is a setting (RECEIPT_MODEL, see models.ts); Opus and Sonnet retry on another model if declined.
+  const model = opts.model ?? receiptModel();
+  const request = {
+    model,
     max_tokens: 16000,
-    // Retry on another model automatically if the request is declined.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    ...modelExtras(model),
     output_config: {
       effort: "low",
       format: { type: "json_schema", schema: z.toJSONSchema(ReceiptSchema) as Record<string, unknown> },
@@ -78,8 +81,17 @@ export async function parseReceiptImage(
         ],
       },
     ],
-  });
+  } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
+  let response = await client.beta.messages.create(request);
+  opts.onResponse?.(response);
+  // Newer models can stop without producing JSON that matches the schema. Nothing from that reply
+  // is used; one retry usually works.
+  if ((response.stop_reason as string) === "schema_enforcement_failed") {
+    response = await client.beta.messages.create(request);
+    opts.onResponse?.(response);
+  }
 
+  if ((response.stop_reason as string) === "schema_enforcement_failed") throw new Error("The receipt couldn't be read. Try another photo.");
   if (response.stop_reason === "refusal") throw new Error("The receipt could not be processed.");
   if (response.stop_reason === "max_tokens") throw new Error("Receipt too long to process.");
   const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");

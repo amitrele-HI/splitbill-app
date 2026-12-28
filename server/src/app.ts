@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { randomBytes, randomInt } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { db, findUserBy, getUser, insertUser, newId, readUser, tx, updateUser, type StoredUser, type UserRow } from "./db.ts";
@@ -11,6 +11,7 @@ import { RateLimiter } from "./rateLimit.ts";
 /** Ways to pay. Same list as the app's quick pay (app/src/quickPay.ts). */
 const PAY_METHODS = ["venmo", "paypal", "cashapp", "apple", "cash"] as const;
 import { assistantErrors, registerAssistant, type AssistantOptions } from "./assistant.ts";
+import { createPayLink, expiredPage, lookupPayLink, PAGE_HEADERS, renderPayPage } from "./payPage.ts";
 import { parseReceiptImage, receiptTitle } from "./receipt.ts";
 import { allocate, minimizeTransfers, netBalances, type ItemInput, type Transfer } from "./split.ts";
 
@@ -22,7 +23,7 @@ export class HttpError extends Error {
   }
 }
 
-const APP_URL = () => process.env.APP_DOWNLOAD_URL ?? "https://example.com/vacationsplit";
+const APP_URL = () => process.env.APP_DOWNLOAD_URL ?? "https://example.com/splitbill";
 const UPLOAD_DIR = process.env.UPLOAD_DIR ?? "uploads";
 const money = (c: number) => `$${(c / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 
@@ -82,6 +83,7 @@ function mergeUsers(keepId: string, dropId: string) {
   }
   db.prepare("UPDATE trip_members SET invited_by = ? WHERE invited_by = ?").run(keepId, dropId);
   db.prepare("UPDATE assistant_activity SET user_id = ? WHERE user_id = ?").run(keepId, dropId);
+  db.prepare("UPDATE pay_links SET user_id = ? WHERE user_id = ?").run(keepId, dropId);
   // Shared homes: membership, who pays each monthly bill, and the user ids inside uneven splits.
   const homes = db.prepare("SELECT household_id FROM household_members WHERE user_id = ?").all(dropId) as unknown as {
     household_id: string;
@@ -185,14 +187,40 @@ interface BillRow {
 function requireTripMember(tripId: string, userId: string) {
   const t = db.prepare("SELECT * FROM trips WHERE id = ?").get(tripId) as unknown as TripRow | undefined;
   if (!t) throw new HttpError(404, "Trip not found");
-  if (!isTripMember(tripId, userId)) throw new HttpError(403, "You are not on this trip");
+  if (!isTripMember(tripId, userId)) throw new HttpError(403, t.kind === "bill" ? "You are not on this bill" : "You are not on this trip");
   return t;
 }
 
+const settledMessage = (t: TripRow) =>
+  t.kind === "bill" ? "This bill is settled. Reopen it to make changes." : "This trip is settled. Reopen it to make changes.";
+
 function requireOpenTrip(tripId: string, userId: string) {
   const t = requireTripMember(tripId, userId);
-  if (t.status !== "open") throw new HttpError(409, "This trip is settled. Reopen it to make changes.");
+  if (t.status !== "open") throw new HttpError(409, settledMessage(t));
   return t;
+}
+
+/** Receipt photos are removed from disk along with their bill. */
+function deleteReceiptFiles(billId: string) {
+  const rows = db.prepare("SELECT image_path FROM receipts WHERE transaction_id = ? AND image_path IS NOT NULL").all(billId) as unknown as {
+    image_path: string;
+  }[];
+  for (const r of rows) rmSync(r.image_path, { force: true });
+}
+
+/** A standalone bill is a trip of kind 'bill' that holds exactly that one bill. */
+function requireTripForMoreBills(tripId: string, userId: string) {
+  const t = requireOpenTrip(tripId, userId);
+  if (t.kind === "bill") throw new HttpError(400, "This is a single bill. Start a trip to keep several bills together.");
+  return t;
+}
+
+/** A standalone bill's name is also its trip's name (shown in lists and settle-up messages). */
+function syncSingleBillTitle(billId: string) {
+  db.prepare(
+    `UPDATE trips SET title = (SELECT title FROM transactions WHERE id = ?)
+     WHERE kind = 'bill' AND id = (SELECT trip_id FROM transactions WHERE id = ?)`,
+  ).run(billId, billId);
 }
 
 /** Anyone on the trip can see (and help fill in) any of its bills. */
@@ -205,7 +233,7 @@ function requireMember(billId: string, userId: string) {
 
 function requireOpen(billId: string, userId: string) {
   const b = requireMember(billId, userId);
-  if (b.trip.status !== "open") throw new HttpError(409, "This trip is settled. Reopen it to make changes.");
+  if (b.trip.status !== "open") throw new HttpError(409, settledMessage(b.trip));
   return b;
 }
 
@@ -371,6 +399,8 @@ export function billView(billId: string, viewerId: string) {
     tripId: trip.id,
     tripTitle: trip.title,
     tripStatus: trip.status,
+    /** 'bill' for a standalone bill (no trip around it), else 'trip' or 'month'. */
+    tripKind: trip.kind,
     title: d.bill.title,
     currency: d.bill.currency,
     addedBy: d.bill.coordinator_id,
@@ -503,7 +533,7 @@ export function tripView(tripId: string, viewerId: string) {
     createdAt: trip.created_at,
     settledAt: trip.settled_at,
     step,
-    kind: trip.kind as "trip" | "month",
+    kind: trip.kind as "trip" | "month" | "bill",
     // For one month of a shared home.
     household: trip.household_id
       ? {
@@ -631,13 +661,20 @@ async function inviteToTrip(tripId: string, inviter: UserRow, contacts: z.infer<
         .prepare("INSERT OR IGNORE INTO trip_members (trip_id, user_id, invited_by) VALUES (?, ?, ?)")
         .run(tripId, user.id, inviter.id);
       if (added.changes) toNotify.push(user);
+      // A standalone bill's people are everyone on it.
+      if (t.kind === "bill") {
+        db.prepare(
+          "INSERT OR IGNORE INTO members (transaction_id, user_id, invited_by) SELECT id, ?, ? FROM transactions WHERE trip_id = ?",
+        ).run(user.id, inviter.id, tripId);
+      }
     }
   });
 
   for (const u of toNotify) {
+    const what = t.kind === "bill" ? `the bill "${t.title}"` : `the trip "${t.title}"`;
     const body = u.registered
-      ? `${displayName(inviter)} added you to the trip "${t.title}" on VacationSplit. Open the app to see the bills.`
-      : `${displayName(inviter)} invited you to share costs for "${t.title}" on VacationSplit. Download the app and sign up with this ${
+      ? `${displayName(inviter)} added you to ${what} on SplitBill. Open the app to see ${t.kind === "bill" ? "it" : "the bills"}.`
+      : `${displayName(inviter)} invited you to split ${what} on SplitBill. Download the app and sign up with this ${
           channelFor(u) === "sms" ? "phone number" : "email"
         } to join: ${APP_URL()}`;
     await notifyUser(u, `You're invited to "${t.title}"`, body);
@@ -908,8 +945,8 @@ async function inviteToHousehold(householdId: string, inviter: UserRow, contacts
   });
   for (const u of toNotify) {
     const body = u.registered
-      ? `${displayName(inviter)} added you to "${h.title}" on VacationSplit to share household bills. Open the app to see them.`
-      : `${displayName(inviter)} invited you to share household bills for "${h.title}" on VacationSplit. Download the app and sign up with this ${
+      ? `${displayName(inviter)} added you to "${h.title}" on SplitBill to share household bills. Open the app to see them.`
+      : `${displayName(inviter)} invited you to share household bills for "${h.title}" on SplitBill. Download the app and sign up with this ${
           channelFor(u) === "sms" ? "phone number" : "email"
         } to join: ${APP_URL()}`;
     await notifyUser(u, `You're invited to "${h.title}"`, body);
@@ -953,6 +990,42 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
     res.json({ ok: true });
   });
 
+  // ---- pay page (no sign-in): see payPage.ts. The link's code is the only key, so it's rate limited too.
+  const payPagePerIp = new RateLimiter([{ ms: 10 * 60_000, max: Number(process.env.PAY_PAGE_PER_IP_10MIN ?? 120) }]);
+  const payPage = (req: Request, res: Response) => {
+    if (!payPagePerIp.take(req.ip ?? "?")) {
+      res.status(429).set(PAGE_HEADERS).send(expiredPage());
+      return null;
+    }
+    const link = lookupPayLink(String(req.params.token));
+    if (!link) {
+      res.status(404).set(PAGE_HEADERS).send(expiredPage());
+      return null;
+    }
+    return link;
+  };
+  app.get("/p/:token", (req, res) => {
+    const link = payPage(req, res);
+    if (!link) return;
+    const notice = req.query.done === "1" ? "Marked as paid. Thanks!" : undefined;
+    res.set(PAGE_HEADERS).send(renderPayPage(tripView(link.tripId, link.userId) as any, link.userId, APP_URL(), notice));
+  });
+  // The one change the page can make: mark a payment from the link's holder as made.
+  app.post("/p/:token/paid", express.urlencoded({ extended: false, limit: "2kb" }), async (req, res) => {
+    const link = payPage(req, res);
+    if (!link) return;
+    const b = z.object({ to: z.string().max(64), method: z.union([z.enum(PAY_METHODS), z.literal("")]).optional() }).parse(req.body);
+    const t = db.prepare("SELECT * FROM trips WHERE id = ?").get(link.tripId) as unknown as TripRow;
+    const x = tripView(t.id, link.userId).transfers?.find((y) => y.from === link.userId && y.to === b.to);
+    if (x && !x.paid) {
+      db.prepare(
+        "INSERT INTO payments (id, trip_id, from_id, to_id, amount_cents, settle_round, created_by, method) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(newId(), t.id, x.from, x.to, x.amountCents, t.settle_round, link.userId, b.method || null);
+      await notifyPayment(t.title, getUser(link.userId)!, x.from, x.to, x.amountCents, "marked as paid");
+    }
+    res.redirect(303, `/p/${encodeURIComponent(String(req.params.token))}?done=1`);
+  });
+
   // ---- sign in / sign up with a one-time code sent by SMS or email
   app.post("/auth/request-code", async (req, res) => {
     const { contact } = z.object({ contact: z.string() }).parse(req.body);
@@ -970,8 +1043,8 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
       hashToken(code),
       Date.now() + 10 * 60_000,
     );
-    const msg = `Your VacationSplit code is ${code}`;
-    if (isEmail(normalized)) await sendEmail(normalized, "Your VacationSplit code", msg);
+    const msg = `Your SplitBill code is ${code}`;
+    if (isEmail(normalized)) await sendEmail(normalized, "Your SplitBill code", msg);
     else await sendSms(normalized, msg);
     // Same answer whether or not an account exists, and no personal details: this is
     // before the person has proven they own the phone or email.
@@ -1104,11 +1177,12 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
   app.get("/trips", (req, res) => {
     const rows = db
       .prepare(
-        `SELECT t.id, t.title, t.status, t.created_at AS createdAt, t.coordinator_id AS coordinatorId,
+        `SELECT t.id, t.title, t.status, t.kind, t.created_at AS createdAt, t.coordinator_id AS coordinatorId,
                 (SELECT COUNT(*) FROM trip_members m2 WHERE m2.trip_id = t.id) AS memberCount,
-                (SELECT COUNT(*) FROM transactions b WHERE b.trip_id = t.id) AS billCount
+                (SELECT COUNT(*) FROM transactions b WHERE b.trip_id = t.id) AS billCount,
+                CASE WHEN t.kind = 'bill' THEN (SELECT b.id FROM transactions b WHERE b.trip_id = t.id LIMIT 1) END AS billId
          FROM trips t JOIN trip_members m ON m.trip_id = t.id
-         WHERE m.user_id = ? AND t.kind = 'trip' ORDER BY t.status = 'settled', t.created_at DESC, t.rowid DESC`,
+         WHERE m.user_id = ? AND t.kind IN ('trip', 'bill') ORDER BY t.status = 'settled', t.created_at DESC, t.rowid DESC`,
       )
       .all(req.user.id) as unknown as { id: string; status: string }[];
     // For settled trips: how many settle-up payments haven't been marked as paid yet.
@@ -1129,6 +1203,27 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
     res.status(201).json(tripView(id, req.user.id));
   });
 
+  // A standalone bill: dinner with friends, no trip around it. Everyone invited is on the bill.
+  app.post("/bills", async (req, res) => {
+    const b = z
+      .object({ title: z.string().trim().min(1).max(100), invite: z.array(ContactSchema).default([]), currency: Currency })
+      .parse(req.body);
+    requireReachable(b.invite);
+    const tripId = newId();
+    const billId = tx(() => {
+      db.prepare("INSERT INTO trips (id, title, coordinator_id, currency, kind) VALUES (?, ?, ?, ?, 'bill')").run(
+        tripId,
+        b.title,
+        req.user.id,
+        b.currency,
+      );
+      db.prepare("INSERT INTO trip_members (trip_id, user_id, invited_by) VALUES (?, ?, NULL)").run(tripId, req.user.id);
+      return createBill(tripId, b.title, req.user.id, [req.user.id]);
+    });
+    if (b.invite.length) await inviteToTrip(tripId, req.user, b.invite);
+    res.status(201).json(billView(billId, req.user.id));
+  });
+
   app.get("/trips/:id", (req, res) => {
     res.json(tripView(req.params.id, req.user.id));
   });
@@ -1145,7 +1240,7 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
     const b = z
       .object({ title: z.string().trim().min(1).max(100), people: z.array(z.string()).optional(), currency: Currency })
       .parse(req.body);
-    requireOpenTrip(req.params.id, req.user.id);
+    requireTripForMoreBills(req.params.id, req.user.id);
     const people = resolveBillPeople(req.params.id, b.people);
     const id = tx(() => createBill(req.params.id, b.title, req.user.id, people));
     res.status(201).json(billView(id, req.user.id));
@@ -1165,7 +1260,7 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
         counts: z.array(z.object({ userId: z.string(), count: z.number().int().min(0).max(365) })).optional(),
       })
       .parse(req.body);
-    requireOpenTrip(req.params.id, req.user.id);
+    requireTripForMoreBills(req.params.id, req.user.id);
     const id = tx(() => addQuickExpense(req.params.id, b, req.user.id));
     res.status(201).json(billView(id, req.user.id));
   });
@@ -1179,11 +1274,23 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
     const b = z.object({ title: z.string().trim().min(1).max(100) }).parse(req.body);
     requireOpen(req.params.id, req.user.id);
     db.prepare("UPDATE transactions SET title = ? WHERE id = ?").run(b.title, req.params.id);
+    syncSingleBillTitle(req.params.id);
     res.json(billView(req.params.id, req.user.id));
   });
 
   app.delete("/bills/:id", (req, res) => {
     const bill = requireOpen(req.params.id, req.user.id);
+    if (bill.trip.kind === "bill") {
+      // Deleting a standalone bill deletes the whole thing, so only its starter can, and only before
+      // anyone else is on it.
+      if (bill.trip.coordinator_id !== req.user.id) throw new HttpError(403, "Only the person who started this bill can delete it");
+      if (tripMembers(bill.trip_id).length > 1) throw new HttpError(409, "Other people are on this bill, so it can't be deleted");
+      deleteReceiptFiles(req.params.id);
+      db.prepare("DELETE FROM trips WHERE id = ?").run(bill.trip_id);
+      res.json({ deleted: true });
+      return;
+    }
+    deleteReceiptFiles(req.params.id);
     db.prepare("DELETE FROM transactions WHERE id = ?").run(req.params.id);
     res.json(tripView(bill.trip_id, req.user.id));
   });
@@ -1266,6 +1373,7 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
       // A name someone gave the bill is kept.
       const title = receiptTitle(parsed.merchant, parsed.date);
       if (title) db.prepare("UPDATE transactions SET title = ? WHERE id = ? AND title = 'Receipt'").run(title, req.params.id);
+      syncSingleBillTitle(req.params.id);
     });
     res.status(201).json(billView(req.params.id, req.user.id));
   });
@@ -1481,16 +1589,22 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
       req.params.id,
     );
     const nBills = view.bills.length;
+    const round = (db.prepare("SELECT settle_round FROM trips WHERE id = ?").get(req.params.id) as unknown as { settle_round: number }).settle_round;
     for (const m of view.members) {
       const p = view.people.find((x) => x.userId === m.id);
       const lines = [
         ...view.transfers.filter((t) => t.from === m.id).map((t) => `You owe ${t.toName} ${money(t.amountCents)}`),
         ...view.transfers.filter((t) => t.to === m.id).map((t) => `${t.fromName} owes you ${money(t.amountCents)}`),
       ];
+      // Each person gets their own pay page: their share and one-tap pay buttons, no app needed.
+      const link = lines.length ? createPayLink(req.params.id, m.id, round) : null;
       const body =
-        `"${view.title}" is settled: ${nBills} bill${nBills === 1 ? "" : "s"}, ${money(view.totalSpentCents)} in all.\n` +
+        (view.kind === "bill"
+          ? `"${view.title}" is settled: ${money(view.totalSpentCents)} in all.\n`
+          : `"${view.title}" is settled: ${nBills} bill${nBills === 1 ? "" : "s"}, ${money(view.totalSpentCents)} in all.\n`) +
         `Your share: ${money(p?.spentCents ?? 0)}. You paid: ${money(p?.paidCents ?? 0)}.\n` +
-        (lines.length ? lines.join("\n") : "You're all square. Nothing to pay.");
+        (lines.length ? lines.join("\n") : "You're all square. Nothing to pay.") +
+        (link ? `\nPay or see the details: ${link}` : "");
       const u = getUser(m.id);
       if (u) await notifyUser(u, `"${view.title}" is settled`, body);
     }

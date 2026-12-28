@@ -1,4 +1,4 @@
-# Running the VacationSplit beta
+# Running the SplitBill beta
 
 A friends-and-family beta without the App Store or Google Play:
 
@@ -35,7 +35,7 @@ Sign in:
 fly auth login
 ```
 
-Create the app from `fly.toml`. When asked, pick a name, such as `vacationsplit-ai-beta`. The web address will be
+Create the app from `fly.toml`. When asked, pick a name, such as `splitbill-beta`. The web address will be
 `https://<name>.fly.dev`.
 
 ```bash
@@ -45,7 +45,7 @@ fly launch --copy-config --no-deploy
 Create the disk for the database and receipt photos, in the same region as `primary_region` in `fly.toml`:
 
 ```bash
-fly volumes create vacationsplit_ai_data --size 1 --region sjc
+fly volumes create splitbill_data --size 1 --region sjc
 ```
 
 Make the two encryption keys. **Save both in your password manager before going further.** If they're lost, every
@@ -94,7 +94,7 @@ Update `APP_DOWNLOAD_URL` to match.
 
 1. Open `https://<name>.fly.dev` in **Safari** (not Chrome; only Safari can add it to the home screen on iPhone).
 2. Tap **Share** (the square with an arrow), then **Add to Home Screen**, then **Add**.
-3. Open VacationSplit from the new icon. It opens full screen, like an app.
+3. Open SplitBill from the new icon. It opens full screen, like an app.
 
 What's different from the native app: no contacts picker (type the name and email instead). Receipt photos work:
 Safari offers to take a photo or pick one.
@@ -126,7 +126,7 @@ On their phone they:
 
 1. Open the link and download the APK.
 2. Tap it, and allow installing apps from their browser when Android asks.
-3. Open VacationSplit and sign in with their email.
+3. Open SplitBill and sign in with their email.
 
 ## 5. Inviting people
 

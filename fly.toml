@@ -1,13 +1,13 @@
 # Fly.io settings for the beta. Run `fly launch --copy-config --no-deploy` once to pick an app name,
 # then follow BETA.md. Secrets (keys) are set with `fly secrets set`, never in this file.
-app = "vacationsplit-ai"
+app = "splitbill"
 primary_region = "sjc"
 
 [build]
   dockerfile = "Dockerfile"
 
 [mounts]
-  source = "vacationsplit_ai_data"
+  source = "splitbill_data"
   destination = "/data"
 
 [http_service]

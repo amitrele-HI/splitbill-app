@@ -106,7 +106,7 @@ test("voice: 'create a new trip and include Joe, Sarah and Pete' with just names
   // The model only sees the fixed tool list, and the screen it's on.
   assert.deepEqual(
     seen[0].tools.map((t: any) => t.name).sort(),
-    ["add_bill", "add_expense", "add_items", "assign_items", "create_trip", "get_bill", "get_trip", "invite_people", "list_trips", "scan_receipt", "set_payers", "set_tip", "settle_trip"],
+    ["add_bill", "add_expense", "add_items", "assign_items", "create_trip", "get_bill", "get_trip", "invite_people", "list_trips", "scan_receipt", "set_payers", "set_tip", "settle_trip", "start_bill"],
   );
   assert.match(seen[0].messages.at(-1).content, /<app_context>.*"signed_in_user".*"Amy"/);
 
@@ -454,11 +454,51 @@ test("voice: 'add a receipt' starts a bill and opens the camera; on a bill it ju
   assert.equal(again.json.actions[0].undoId, undefined);
   assert.equal((await call("GET", `/trips/${trip.id}`, undefined, amy.token)).json.bills.length, billsBefore + 1);
 
-  // Both a trip and a bill, or neither, is refused.
-  queue.push(use("scan_receipt", {}));
+  // Both a trip and a bill is refused.
+  queue.push(use("scan_receipt", { trip_id: trip.id, bill_id: r.json.navigate.id }));
   queue.push((p) => {
     assert.equal(lastResults(p)[0].is_error, true);
-    return say("Which trip is it for?")();
+    return say("Is it for this trip?")();
   });
   await say_(amy.token, "Scan a receipt");
+
+  // From home, with neither, it starts a bill on its own (named after the receipt once it's read).
+  queue.push(use("scan_receipt", {}));
+  queue.push(say("The camera's open."));
+  const solo = await say_(amy.token, "Take a picture of the receipt");
+  assert.equal(solo.json.navigate.screen, "Bill");
+  assert.equal(solo.json.navigate.scan, "camera");
+  const soloBill = (await call("GET", `/bills/${solo.json.navigate.id}`, undefined, amy.token)).json;
+  assert.equal(soloBill.tripKind, "bill");
+  assert.equal(soloBill.title, "Receipt");
+});
+
+test("voice: 'new bill for dinner at Rosie's with Joe and Sarah' starts a bill on its own, after a yes", async () => {
+  const amy = await signUp("Amy", "amy.ai@example.com", "4155557001");
+  queue.push(use("start_bill", { title: "Dinner at Rosie's", invitees: [{ name: "Joe" }, { name: "Sarah", email: "sarah.solo@example.com" }] }));
+  const ask = await say_(amy.token, "New bill for dinner at Rosie's with Joe and Sarah");
+  assert.equal(ask.json.pending.kind, "people");
+  assert.equal(ask.json.pending.starts, "bill");
+  assert.match(ask.json.pending.summary, /^Start the bill "Dinner at Rosie's" and invite Joe, Sarah \(sarah\.solo@example\.com\)\?/);
+  const before = (await call("GET", "/trips", undefined, amy.token)).json.length;
+  // Nothing exists until the yes, and the yes needs Joe's contact.
+  assert.equal((await call("GET", "/trips", undefined, amy.token)).json.length, before);
+  const yes = await call("POST", "/assistant/confirm", { id: ask.json.pending.id, accept: true, contacts: [{ index: 0, phone: "4155557042" }] }, amy.token);
+  assert.equal(yes.status, 200, JSON.stringify(yes.json));
+  assert.equal(yes.json.navigate.screen, "Bill");
+  const b = (await call("GET", `/bills/${yes.json.navigate.id}`, undefined, amy.token)).json;
+  assert.equal(b.tripKind, "bill");
+  assert.deepEqual(b.members.map((m: any) => m.name).sort(), ["Amy", "Joe", "Sarah"]);
+  // Invites went out, so this one can't be undone by voice.
+  assert.equal(yes.json.actions[0].undoId, undefined);
+
+  // Without invites it runs at once and can be undone.
+  queue.push(use("start_bill", { title: "Coffee" }));
+  queue.push(say("Started Coffee."));
+  const solo = await say_(amy.token, "New bill for coffee");
+  assert.equal(solo.json.pending, undefined);
+  const undoId = solo.json.actions[0].undoId;
+  assert.ok(undoId);
+  assert.equal((await call("POST", "/assistant/undo", { id: undoId }, amy.token)).status, 200);
+  assert.equal((await call("GET", `/bills/${solo.json.navigate.id}`, undefined, amy.token)).status, 404);
 });
