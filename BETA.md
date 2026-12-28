@@ -17,7 +17,7 @@ and set the same secrets.
 | Fly.io | Runs the server. Needs a card on file. | About $3–7/month for one small machine and a 1 GB disk |
 | SendGrid (or another email service) | Sign-in codes, invites, settle-up emails | Free tier |
 | A domain (recommended) | A sender address emails come from, and a nicer link than `*.fly.dev` | About $10–20/year |
-| Anthropic API key | Reading receipt photos | Pay per use, about a cent or two per receipt |
+| Anthropic API key | Reading receipt photos and the voice assistant | Pay per use; with Haiku 5.5, well under a cent per receipt |
 | Expo (expo.dev) | Builds the Android app in the cloud | Free tier |
 
 About the email sender: SendGrid only sends from an address you verify. Sending "from" a Gmail or Yahoo address
@@ -61,10 +61,12 @@ Run that twice, once for each key, then store them as Fly secrets. Secrets are e
 fly secrets set PII_ENCRYPTION_KEY="<first key>" PII_INDEX_KEY="<second key>"
 ```
 
-The email, receipt-reading, voice-assistant and invite-link settings (use your app's address for the link). The Anthropic key is what turns on the voice assistant; your Anthropic account needs 30-day data retention for the model it uses:
+The email, receipt-reading, voice-assistant and link settings (use your app's address for both links).
+`PUBLIC_URL` is what puts the **pay page** links in settle-up messages; without it they go out without links.
+The Anthropic key turns on receipt reading and the voice assistant (both use Claude Haiku 5.5 by default):
 
 ```bash
-fly secrets set SENDGRID_API_KEY="<key>" EMAIL_FROM="hello@yourdomain.com" ANTHROPIC_API_KEY="<key>" APP_DOWNLOAD_URL="https://<name>.fly.dev"
+fly secrets set SENDGRID_API_KEY="<key>" EMAIL_FROM="hello@yourdomain.com" ANTHROPIC_API_KEY="<key>" APP_DOWNLOAD_URL="https://<name>.fly.dev" PUBLIC_URL="https://<name>.fly.dev"
 ```
 
 The voice assistant spends at most about $10 a day across everyone. To change that, or to switch the assistant off
@@ -88,7 +90,7 @@ Check it's up: `https://<name>.fly.dev/health` should show `{"ok":true}`, and `h
 sign-in screen. Sign in with your email to make your own account first.
 
 Optional: use your own domain with `fly certs add app.yourdomain.com`, then add the DNS record Fly shows you.
-Update `APP_DOWNLOAD_URL` to match.
+Update `APP_DOWNLOAD_URL` and `PUBLIC_URL` to match (pay links already sent keep the old address, which still works).
 
 ## 3. iPhone friends: add the web app to the home screen
 
