@@ -12,6 +12,10 @@ process.env.CODE_RESEND_SECONDS = "0";
 process.env.CODES_PER_CONTACT_HOUR = "100000";
 process.env.ASSISTANT_TURNS_PER_MINUTE = "100000";
 delete process.env.ANTHROPIC_API_KEY;
+delete process.env.ANTHROPIC_AUTH_TOKEN;
+delete process.env.ANTHROPIC_PROFILE;
+// Not this computer's `ant auth login` sign-in either: the "not set up" test needs no Claude access at all.
+process.env.XDG_CONFIG_HOME = "/nonexistent-splitbill-test";
 
 const { createApp } = await import("../src/app.ts");
 const { devOutbox } = await import("../src/notify.ts");

@@ -341,6 +341,32 @@ cd app && npx expo export --platform web --output-dir ../web-build
 cd server && WEB_DIR=../web-build npm start    # open http://localhost:4000
 ```
 
+### Try it on your phone (iPhone or Android), before it's online
+
+The server runs on your Mac, and a free Cloudflare tunnel gives it a temporary `https://` address your phone can
+open from anywhere. It has to be `https://`, or the phone's browser won't allow the microphone. No Apple or Google
+account needed.
+
+```bash
+cd app && npm install && npx expo export --platform web --output-dir ../web-build
+cd ../server && npm install
+brew install cloudflared
+cloudflared tunnel --url http://localhost:4000          # prints https://<random>.trycloudflare.com; leave it running
+```
+
+In a second Terminal window, from `server/` (use the address the tunnel printed):
+
+```bash
+PUBLIC_URL=https://<random>.trycloudflare.com WEB_DIR=../web-build DB_PATH=phone-test.db npm start
+```
+
+Open that address in Safari (iPhone) or Chrome (Android), sign in, and allow the microphone when asked. Receipt
+reading and voice use your `ant auth login` sign-in (or `ANTHROPIC_API_KEY`) and need Anthropic credits.
+
+While testing, the server shows the sign-in code on screen instead of texting it, so anyone with the address could
+sign in. The address is random and only exists while the tunnel runs: stop both (Control-C) when you're done, and use
+only test data. `phone-test.db` is a separate database you can delete afterwards.
+
 ### Server environment variables
 
 | Variable | Purpose |

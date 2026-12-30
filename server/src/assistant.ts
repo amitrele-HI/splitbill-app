@@ -27,7 +27,7 @@ import type { Express, Request } from "express";
 import { z } from "zod";
 import { db, newId } from "./db.ts";
 import { encrypt } from "./pii.ts";
-import { assistantModel, costMicroUsd, modelExtras } from "./models.ts";
+import { assistantModel, claudeCredentialsPresent, costMicroUsd, modelExtras } from "./models.ts";
 import { RateLimiter } from "./rateLimit.ts";
 
 // The model is a setting (ASSISTANT_MODEL, see models.ts). Low effort keeps spoken replies quick.
@@ -776,7 +776,7 @@ export function registerAssistant(app: Express, opts: AssistantOptions = {}) {
       client ??= new Anthropic();
       return client.beta.messages.create(params);
     });
-  const configured = () => !!opts.createMessage || !!process.env.ANTHROPIC_API_KEY;
+  const configured = () => !!opts.createMessage || claudeCredentialsPresent();
 
   // Each turn costs a few model calls: cap them per person.
   const turns = new RateLimiter([

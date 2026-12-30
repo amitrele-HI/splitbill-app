@@ -7,7 +7,22 @@
  * `npm run eval:models` in server/ compares models on both jobs before you change these.
  */
 
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+
 export const DEFAULT_MODEL = "claude-haiku-5-5";
+
+/**
+ * Whether this computer has a way to call Claude: an API key, or a sign-in from `ant auth login`
+ * (stored under ~/.config/anthropic, which the Anthropic SDK reads by itself). The sign-in keeps
+ * keys out of plain-text environment variables when testing on your own computer.
+ */
+export function claudeCredentialsPresent(): boolean {
+  if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_PROFILE) return true;
+  const config = process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config");
+  return existsSync(path.join(config, "anthropic", "credentials"));
+}
 export const assistantModel = () => process.env.ASSISTANT_MODEL || DEFAULT_MODEL;
 export const receiptModel = () => process.env.RECEIPT_MODEL || DEFAULT_MODEL;
 
