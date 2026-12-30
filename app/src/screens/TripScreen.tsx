@@ -5,7 +5,7 @@ import { useAssistantRefresh } from "../assistant/Assistant";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api, type BillSummary, type Payment, type Trip, type TripTransfer } from "../api";
 import { useAuth } from "../auth";
-import QuickPay from "../components/QuickPay";
+import QuickPay, { RequestPay } from "../components/QuickPay";
 import { METHOD_NAME, type Method } from "../quickPay";
 import type { RootStack } from "../navigation";
 import { Button, Card, Chip, colors, confirm, money, parseMoney, s, SectionTitle, signedMoney } from "../ui";
@@ -114,6 +114,7 @@ export default function TripScreen({ route, navigation }: NativeStackScreenProps
             t={t}
             meId={meId}
             hero
+            onSetup={() => navigation.navigate("Profile")}
             onMark={(x, method) => act(() => api.markPaid(id, x.from, x.to, method))}
             onUndo={(x) => x.paid && act(() => api.deletePayment(x.paid!.paymentId))}
           />
@@ -442,6 +443,7 @@ export function YourPayments({
   onMark,
   onUndo,
   hero,
+  onSetup,
 }: {
   t: Trip;
   meId?: string;
@@ -449,6 +451,8 @@ export function YourPayments({
   hero?: boolean;
   onMark: (x: TripTransfer, method?: Method) => void;
   onUndo: (x: TripTransfer) => void;
+  /** Open your payment settings. */
+  onSetup?: () => void;
 }) {
   const by = (x: TripTransfer) => (x.paid?.method && METHOD_NAME[x.paid.method] ? ` by ${METHOD_NAME[x.paid.method]}` : "");
   const payer = t.members.find((m) => m.id === meId);
@@ -480,7 +484,7 @@ export function YourPayments({
                   You owe {x.toName} {money(x.amountCents)}
                 </Text>
                 {payee && payer ? (
-                  <QuickPay payer={payer} payee={payee} amountCents={x.amountCents} note={t.title} onPaid={(method) => onMark(x, method)} />
+                  <QuickPay payer={payer} payee={payee} amountCents={x.amountCents} note={t.title} onPaid={(method) => onMark(x, method)} onSetup={onSetup} />
                 ) : null}
                 <Button title="I paid another way" variant="secondary" onPress={() => onMark(x)} style={{ marginTop: 8 }} />
               </>
@@ -488,22 +492,28 @@ export function YourPayments({
           </View>
         );
       })}
-      {owedToMe.map((x, i) => (
-        <View key={`r${i}`} style={{ marginBottom: 8 }}>
-          {x.paid ? (
-            <PaidLine text={`${x.fromName} paid you ${money(x.amountCents)}${by(x)}`} onUndo={() => onUndo(x)} />
-          ) : (
-            <View style={s.row}>
-              <Text style={[s.body, { color: colors.owed, fontWeight: "700", flex: 1 }, hero && { fontSize: 20 }]}>
-                {x.fromName} owes you {money(x.amountCents)}
-              </Text>
-              <Pressable onPress={() => onMark(x)} hitSlop={6} accessibilityLabel={`Mark ${x.fromName}'s payment as received`}>
-                <Text style={{ color: colors.primary, fontWeight: "700" }}>Got it</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-      ))}
+      {owedToMe.map((x, i) => {
+        const from = t.members.find((m) => m.id === x.from);
+        return (
+          <View key={`r${i}`} style={{ marginBottom: 10 }}>
+            {x.paid ? (
+              <PaidLine text={`${x.fromName} paid you ${money(x.amountCents)}${by(x)}`} onUndo={() => onUndo(x)} />
+            ) : (
+              <>
+                <View style={s.row}>
+                  <Text style={[s.body, { color: colors.owed, fontWeight: "700", flex: 1 }, hero && { fontSize: 20 }]}>
+                    {x.fromName} owes you {money(x.amountCents)}
+                  </Text>
+                  <Pressable onPress={() => onMark(x)} hitSlop={6} accessibilityLabel={`Mark ${x.fromName}'s payment as received`}>
+                    <Text style={{ color: colors.primary, fontWeight: "700" }}>Got it</Text>
+                  </Pressable>
+                </View>
+                {from && payer ? <RequestPay me={payer} from={from} amountCents={x.amountCents} note={t.title} onSetup={onSetup} /> : null}
+              </>
+            )}
+          </View>
+        );
+      })}
       {iOwe.length === 0 && owedToMe.length === 0 ? <Text style={s.body}>You're all square.</Text> : null}
     </Card>
   );

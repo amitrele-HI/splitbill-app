@@ -3,8 +3,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
-import { noOptionReason, quickPayOptions, type PayPerson, type PayPrefs } from "../../app/src/quickPay.ts";
-import { payLinks } from "../../app/src/payLinks.ts";
+import { noOptionReason, onePreferred, otherWays, preferredWay, quickPayOptions, type PayPerson, type PayPrefs } from "../../app/src/quickPay.ts";
+import { payLinks, requestLinks } from "../../app/src/payLinks.ts";
 
 const person = (name: string, prefs: PayPrefs | null, extra: Partial<PayPerson> = {}): PayPerson => ({
   name,
@@ -147,4 +147,38 @@ test("API: preferences are saved, checked, shown to the trip, stored encrypted, 
 
   // Clearing goes back to the defaults.
   assert.equal((await call("PATCH", "/me", { payPrefs: null }, joe.token)).json.payPrefs, null);
+});
+
+test("other ways: you can still choose Venmo or PayPal when the person only set up cash", () => {
+  // Anjali hasn't set anything up and has no usernames: Quick pay can only offer cash.
+  const anjali = person("Anjali", null, { venmoUsername: null, paypalUsername: null });
+  const me = person("Me", null);
+  assert.deepEqual(methods(me, anjali, "web"), ["3:cash"]);
+  // Venmo reaches her by phone and PayPal by email, so both are offered to choose, with a warning.
+  const more = otherWays(me, anjali, "web");
+  assert.deepEqual(more.map((o) => `${o.tier}:${o.method}`), ["4:venmo", "4:paypal"]);
+  assert.match(more[0].reason, /Anjali hasn't set up Venmo\. Check it's them/);
+  // Never a way either of you said not to use.
+  const noVenmo = person("Anjali", prefs({ venmo: "no" }), { venmoUsername: null, paypalUsername: null });
+  assert.ok(!otherWays(me, noVenmo, "web").some((o) => o.method === "venmo"));
+});
+
+test("only one Preferred way: the highest in the person's order wins", () => {
+  const p = onePreferred(prefs({ venmo: "preferred", paypal: "preferred", cash: "ok" }, ["paypal", "venmo"]));
+  assert.deepEqual(p.levels, { venmo: "ok", paypal: "preferred", cash: "ok" });
+});
+
+test("requests: Venmo asks for the money in the app; other ways send a link that pays you", () => {
+  const amy = person("Amy", prefs({ venmo: "preferred" }));
+  const joe = person("Joe", null);
+  assert.equal(preferredWay(amy), "venmo");
+  const v = requestLinks("venmo", { me: amy, from: joe, amountCents: 3000, note: "Alaska" });
+  assert.equal(v.app, "venmo://paycharge?txn=charge&recipients=joe-v&amount=30.00&note=Alaska");
+  // Joe has no Venmo username: a message with Amy's Venmo link instead.
+  const noV = requestLinks("venmo", { me: amy, from: { ...joe, venmoUsername: null }, amountCents: 3000, note: "Alaska" });
+  assert.match(noV.message!, /^Hi Joe, you owe me \$30\.00 for Alaska\. Could you pay me on Venmo: https:\/\/account\.venmo\.com\/pay\?txn=pay&recipients=amy-v&amount=30\.00/);
+  const pp = requestLinks("paypal", { me: person("Amy", prefs({ paypal: "preferred" })), from: joe, amountCents: 3000, note: "Alaska" });
+  assert.match(pp.message!, /paypal\.me\/AmyP\/30\.00USD/);
+  // Someone who hasn't set anything up still has a way: cash.
+  assert.equal(preferredWay(person("Zed", null, { venmoUsername: null, paypalUsername: null })), "cash");
 });

@@ -87,3 +87,23 @@ export function payLinks(method: PayMethod, { payee, amountCents, note }: PayReq
     }
   }
 }
+
+/**
+ * Asking someone to pay you, your preferred way. Venmo can send a request straight from the app
+ * when you know their Venmo username; otherwise it's a text or email with a link that pays you.
+ */
+export function requestLinks(
+  method: PayMethod,
+  { me, from, amountCents, note }: { me: Payee; from: Payee; amountCents: number; note: string },
+): { app?: string; web?: string; message?: string } {
+  const amount = dollars(amountCents);
+  if (method === "venmo" && from.venmoUsername) {
+    const q = `txn=charge&recipients=${enc(from.venmoUsername)}&amount=${amount}&note=${enc(note)}`;
+    return { app: `venmo://paycharge?${q}`, web: `https://account.venmo.com/pay?${q}` };
+  }
+  const pay = method === "cash" ? null : payLinks(method, { payee: me, amountCents, note });
+  const link = method === "venmo" && me.venmoUsername ? pay?.web : method === "paypal" && me.paypalUsername ? pay?.web : method === "cashapp" ? pay?.web : undefined;
+  const how = method === "cash" ? "in cash" : `on ${METHOD_NAME[method]}${link ? `: ${link}` : ""}`;
+  return { message: `Hi ${from.name}, you owe me $${amount} for ${note}. Could you pay me ${how}? Thanks!` };
+}
+

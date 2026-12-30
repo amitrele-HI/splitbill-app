@@ -4,7 +4,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import type { RootStack } from "../navigation";
-import { LEVEL_NAME, levelOf, METHOD_NAME, METHODS, type Level, type Method } from "../quickPay";
+import { LEVEL_NAME, levelOf, METHOD_NAME, METHODS, onePreferred, type Level, type Method } from "../quickPay";
 import { Button, Card, colors, Field, s, SectionTitle } from "../ui";
 
 const LEVELS: Level[] = ["preferred", "ok", "no"];
@@ -28,9 +28,10 @@ export default function ProfileScreen({ navigation }: NativeStackScreenProps<Roo
     const own = (prefs?.order ?? []).filter((m) => METHODS.includes(m));
     return [...own, ...METHODS.filter((m) => !own.includes(m))];
   });
-  const [levels, setLevels] = useState<Record<Method, Level>>(
-    () => Object.fromEntries(METHODS.map((m) => [m, user ? levelOf(user, m, "receive") : "ok"])) as Record<Method, Level>,
-  );
+  const [levels, setLevels] = useState<Record<Method, Level>>(() => {
+    const start = Object.fromEntries(METHODS.map((m) => [m, user ? levelOf(user, m, "receive") : "ok"])) as Record<Method, Level>;
+    return onePreferred({ levels: start, order: prefs?.order ?? [] }).levels as Record<Method, Level>;
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -87,8 +88,8 @@ export default function ProfileScreen({ navigation }: NativeStackScreenProps<Roo
 
       <SectionTitle>How you pay and get paid</SectionTitle>
       <Text style={[s.muted, { marginBottom: 12 }]}>
-        Quick pay picks for you. First a way you both prefer, then your favorites that the other person takes, then anything you
-        both take, until one works. Don't use is never offered. Put your favorites at the top.
+        Pick one Preferred way: friends' Quick pay and your payment requests use it first. Mark the others OK or Don't use
+        (Don't use is never offered), and put the ones you like better at the top.
       </Text>
 
       {order.map((m, idx) => {
@@ -113,7 +114,14 @@ export default function ProfileScreen({ navigation }: NativeStackScreenProps<Roo
                 return (
                   <Pressable
                     key={l}
-                    onPress={() => setLevels((v) => ({ ...v, [m]: l }))}
+                    onPress={() =>
+                      setLevels((v) => {
+                        // Only one Preferred: choosing it here makes the old one OK.
+                        const next = { ...v, [m]: l };
+                        if (l === "preferred") for (const o of METHODS) if (o !== m && next[o] === "preferred") next[o] = "ok";
+                        return next;
+                      })
+                    }
                     style={[s.chip, { flex: 1, alignItems: "center", marginTop: 0, marginRight: 0, paddingVertical: 6, borderColor: on ? tint : colors.border, backgroundColor: on ? (l === "no" ? colors.unassignedBg : colors.assignedBg) : colors.card }]}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}

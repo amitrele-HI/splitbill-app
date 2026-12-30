@@ -11,6 +11,7 @@ import { RateLimiter } from "./rateLimit.ts";
 /** Ways to pay. Same list as the app's quick pay (app/src/quickPay.ts). */
 const PAY_METHODS = ["venmo", "paypal", "cashapp", "apple", "cash"] as const;
 import { assistantErrors, registerAssistant, type AssistantOptions } from "./assistant.ts";
+import { onePreferred, type Method } from "../../app/src/quickPay.ts";
 import { createPayLink, expiredPage, lookupPayLink, PAGE_HEADERS, renderPayPage } from "./payPage.ts";
 import { parseReceiptImage, receiptTitle } from "./receipt.ts";
 import { allocate, minimizeTransfers, netBalances, type ItemInput, type Transfer } from "./split.ts";
@@ -1165,9 +1166,13 @@ export function createApp(opts: { assistant?: AssistantOptions; readReceipt?: ty
       payPrefs:
         b.payPrefs === undefined
           ? undefined
-          : b.payPrefs && {
-              levels: Object.fromEntries(Object.entries(b.payPrefs.levels).filter(([, v]) => v)) as Record<string, "preferred" | "ok" | "no">,
-              order: b.payPrefs.order,
+          : b.payPrefs &&
+            // At most one Preferred way (the highest in their order), whatever the app sent.
+            {
+              ...onePreferred({
+                levels: Object.fromEntries(Object.entries(b.payPrefs.levels).filter(([, v]) => v)) as Record<string, "preferred" | "ok" | "no">,
+                order: b.payPrefs.order as Method[],
+              }),
               cashtag: b.payPrefs.cashtag || null,
             },
     });

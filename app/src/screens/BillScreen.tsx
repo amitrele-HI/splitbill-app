@@ -349,6 +349,7 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
             t={settle}
             meId={user?.id}
             hero
+            onSetup={() => navigation.navigate("Profile")}
             onMark={(x, method) => settleAct(() => api.markPaid(settle.id, x.from, x.to, method))}
             onUndo={(x) => x.paid && settleAct(() => api.deletePayment(x.paid!.paymentId))}
           />

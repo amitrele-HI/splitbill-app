@@ -84,7 +84,7 @@ Privacy and safety:
      "2 unpaid" until it reads **All paid**. A payment marked too soon can be undone. If the organizer reopens the
      trip, payments already made are counted and the new settle-up covers only what's still owed.
 6. **Quick pay.** Next to each "You owe …" is one button, and the app picks how to pay:
-   - Under **Profile**, everyone marks each way to pay as **Preferred**, **OK** or **Don't use**, and ranks them.
+   - Under **Settings**, everyone picks **one Preferred** way, marks the others **OK** or **Don't use**, and ranks them.
      The ways are Venmo, PayPal, Cash App, Apple Cash and cash. The same list covers paying and getting paid.
    - For each payment the app tries, in order:
      1. a way **you both prefer**;
@@ -94,6 +94,11 @@ Privacy and safety:
      until one works. **Don't use** from either side is never offered. A way is skipped when the person being paid
      can't receive it (no username or $cashtag), or this phone can't use it (Apple Cash is iPhone only). Under the
      button it says why it picked that one ("You both prefer Venmo").
+   - **Or pay with** lists every other way, so you can always choose: including Venmo (by phone) or PayPal (by email)
+     when the person hasn't set those up, with a reminder to check it's them. If you haven't set up Quick pay yourself,
+     a **Set up Quick pay** link takes you to Settings.
+   - **Someone owes you?** **Request $30 · Venmo** asks them your Preferred way: a Venmo request when you both use
+     Venmo, otherwise a text (or email) with a link that pays you.
    - Tapping it opens the payment app with the person and amount filled in. If that app isn't on the phone, it moves to
      the next way. Afterwards it asks **Did it go through?**: **Yes, I paid with Venmo** marks it paid, and **Didn't work
      · try PayPal** moves on. **Other ways Joe takes** lets you pick yourself, and **I paid another way** is always there.

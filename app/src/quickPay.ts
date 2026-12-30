@@ -2,8 +2,8 @@
  * Quick pay: the app picks how one friend pays another, from both people's preferences.
  * No React Native imports, so it's tested in plain Node with the server tests.
  *
- * Everyone marks each way to pay as Preferred, OK or Don't use. The same list covers paying
- * and getting paid. For each payment the options are tried in this order:
+ * Everyone marks each way to pay as Preferred (one at most), OK or Don't use. The same list covers
+ * paying and getting paid. For each payment the options are tried in this order:
  *   1. A method you both prefer.
  *   2. The payer's preferred methods that the person being paid accepts.
  *   3. Anything you both accept, starting with the payee's favorites.
@@ -47,7 +47,8 @@ export interface PayPerson {
 
 export interface PayOption {
   method: Method;
-  tier: 1 | 2 | 3;
+  /** 4: the person being paid hasn't set this way up, but it can still reach them (check it's them). */
+  tier: 1 | 2 | 3 | 4;
   /** Why this one, in a few words: "You both prefer Venmo". */
   reason: string;
 }
@@ -132,6 +133,44 @@ export function quickPayOptions(payer: PayPerson, payee: PayPerson, os: string):
       reason: payeePrefers(m) ? `${name}'s favorite, and you take it` : `You both take ${METHOD_NAME[m]}`,
     })),
   ];
+}
+
+/**
+ * Every other way you could still pay, for when you want to choose: ways the person being paid
+ * hasn't set up but that can reach them (Venmo by phone, PayPal by email). Never a way either of
+ * you marked Don't use.
+ */
+export function otherWays(payer: PayPerson, payee: PayPerson, os: string): PayOption[] {
+  const quick = new Set(quickPayOptions(payer, payee, os).map((o) => o.method));
+  return METHODS.filter(
+    (m) =>
+      !quick.has(m) &&
+      payer.payPrefs?.levels?.[m] !== "no" &&
+      payee.payPrefs?.levels?.[m] !== "no" &&
+      canReceive(payee, m) &&
+      (m !== "apple" || os === "ios"),
+  ).map((m) => ({ method: m, tier: 4 as const, reason: `${payee.name} hasn't set up ${METHOD_NAME[m]}. Check it's them before sending.` }));
+}
+
+/** Has this person said how they pay and get paid (any preference or username)? */
+export function hasPaySetup(person: PayPerson): boolean {
+  return !!(person.payPrefs || person.venmoUsername || person.paypalUsername);
+}
+
+/** The one way someone most wants to be paid, for asking a friend to pay them. */
+export function preferredWay(person: PayPerson): Method | null {
+  const order = [...(person.payPrefs?.order ?? []), ...METHODS].filter((m, i, a) => a.indexOf(m) === i);
+  const usable = order.filter((m) => levelOf(person, m, "receive") !== "no" && canReceive(person, m) && m !== "apple");
+  return usable.find((m) => levelOf(person, m, "receive") === "preferred") ?? usable.find((m) => m !== "cash") ?? usable[0] ?? null;
+}
+
+/** Keep at most one Preferred: the highest in the person's own order. The rest become OK. */
+export function onePreferred(prefs: PayPrefs): PayPrefs {
+  const order = [...prefs.order, ...METHODS].filter((m, i, a) => a.indexOf(m) === i);
+  const first = order.find((m) => prefs.levels[m] === "preferred");
+  const levels = { ...prefs.levels };
+  for (const m of METHODS) if (levels[m] === "preferred" && m !== first) levels[m] = "ok";
+  return { ...prefs, levels };
 }
 
 /** When there's nothing to offer, why, in one sentence. */
