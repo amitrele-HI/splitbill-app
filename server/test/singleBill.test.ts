@@ -146,3 +146,13 @@ test("links stop working when the bill is reopened, and made-up links get nothin
   assert.equal(res.status, 404);
   assert.match(await res.text(), /This link has expired/);
 });
+
+test("people invited later, from the bill screen, land on the bill", async () => {
+  const b = (await call("POST", "/bills", { title: "Receipt" }, amy.token)).json;
+  assert.equal(b.members.length, 1);
+  const r = await call("POST", `/trips/${b.tripId}/members`, { contacts: [{ name: "Pat", email: "pat@example.com" }] }, amy.token);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const after = (await call("GET", `/bills/${b.id}`, undefined, amy.token)).json;
+  assert.deepEqual(after.members.map((m: any) => m.name).sort(), ["Amy", "Pat"]);
+  assert.match(lastTo("pat@example.com").body, /the bill "Receipt"/);
+});

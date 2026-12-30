@@ -360,6 +360,37 @@ export default function BillScreen({ route, navigation }: NativeStackScreenProps
           <Transfers t={settle} meId={user?.id} others />
         </>
       ) : null}
+      {/* Who's on it, and a way to add people without voice. */}
+      <Card style={{ paddingVertical: 12 }}>
+        <View style={s.row}>
+          <Text style={[s.body, { fontWeight: "700", flex: 1 }]}>
+            {single ? "Who's on this bill" : "Who was there"} ({t.members.length})
+          </Text>
+          {open ? (
+            <Pressable
+              onPress={() => (single ? navigation.navigate("Invite", { tripId: t.tripId }) : navigation.navigate("BillPeople", { id }))}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={single ? "Invite people to this bill" : "Change who was there"}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "700" }}>{single ? "+ Invite" : "Change"}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 6 }}>
+          {t.members.map((m) => (
+            <View key={m.id} style={[s.chip, { borderColor: colors.border, backgroundColor: colors.card, paddingVertical: 4 }]}>
+              <Text style={{ fontSize: 13, color: colors.text }}>
+                {m.id === user?.id ? "You" : m.name}
+                {!m.registered ? <Text style={{ color: colors.muted }}> · invited</Text> : null}
+              </Text>
+            </View>
+          ))}
+        </View>
+        {single && open && t.members.length === 1 ? (
+          <Text style={[s.muted, { marginTop: 6 }]}>Add the people you're splitting with, by phone or email.</Text>
+        ) : null}
+      </Card>
       {t.items.length === 0 ? (
         open ? (
           <ScanPrompt
